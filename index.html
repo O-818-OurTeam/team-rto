@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b6e78">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Team Time Clock</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+:root{
+  --bg:#f4f6f7;--card:#ffffff;--fg:#14202b;--muted:#5d6b77;--line:#dfe4e8;
+  --accent:#0b6e78;--accent-fg:#ffffff;
+  --ok:#1f8f4e;--late:#d98a00;--bad:#d1453b;--off:#e9edf0;--pend:#c9d3da;
+  --leave:#7c4dcc;--sick:#d6458a;--remote:#2d7fd3;--hol:#b9c3cb;
+  --sans:"Inter",system-ui,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#10171d;--card:#18222a;--fg:#e8eef2;--muted:#9aa8b3;--line:#2a3640;
+  --accent:#3fb3bd;--accent-fg:#06262a;--ok:#3cb46e;--late:#e5a22a;--bad:#e56a60;--off:#1f2a33;--pend:#3a4853;
+  --leave:#a47ef0;--sick:#f06aa8;--remote:#5aa5f0;--hol:#41505b;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10171d;--card:#18222a;--fg:#e8eef2;--muted:#9aa8b3;--line:#2a3640;
+  --accent:#3fb3bd;--accent-fg:#06262a;--ok:#3cb46e;--late:#e5a22a;--bad:#e56a60;--off:#1f2a33;--pend:#3a4853;
+  --leave:#a47ef0;--sick:#f06aa8;--remote:#5aa5f0;--hol:#41505b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans)}
+.wrap{max-width:1100px;margin:0 auto;padding-block:16px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-direction:column;gap:10px}
+h1{font-size:20px;margin:0;letter-spacing:-.01em}
+h2{font-size:15px;margin:0 0 10px}
+nav{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;overflow-x:auto}
+nav a{flex:1;text-align:center;white-space:nowrap;padding:8px 10px;border-radius:7px;color:var(--muted);text-decoration:none;font-weight:500;font-size:14px}
+nav a.on{background:var(--accent);color:var(--accent-fg)}
+nav a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.view{display:flex;flex-direction:column;gap:16px}.view[hidden]{display:none}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.muted{color:var(--muted)}.small{font-size:13px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.clock{font-family:var(--mono);font-size:clamp(40px,12vw,64px);font-weight:700;letter-spacing:-.02em;line-height:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.person{display:flex;flex-direction:column;gap:10px}
+.person .st{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--pend);flex:none}
+.dot.in{background:var(--ok)}.dot.late{background:var(--late)}.dot.out{background:var(--muted)}
+button{font:inherit;font-weight:600;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;cursor:pointer}
+button.pri{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button.danger{background:var(--bad);color:#fff;border-color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+input,select{font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile .v{font-size:28px;font-weight:600;margin:4px 0 2px}
+.tile .l{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.tile .s{font-size:12px;color:var(--muted)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+td{font-variant-numeric:tabular-nums}
+td.warn{color:var(--late);font-weight:600}
+.heat{display:grid;gap:2px;font-size:11px;align-items:center;min-width:640px}
+.heat .c{height:22px;border-radius:4px;background:var(--off)}
+.c.ontime{background:var(--ok)}.c.late{background:var(--late)}.c.absent{background:var(--bad)}.c.pending{background:var(--pend)}.c.future{background:transparent;border:1px dashed var(--line)}
+.c.leave{background:var(--leave)}.c.sick{background:var(--sick)}.c.remote{background:var(--remote)}
+.c.holiday{background:repeating-linear-gradient(45deg,var(--hol),var(--hol) 3px,var(--off) 3px,var(--off) 6px)}
+.c.perm{box-shadow:inset 0 0 0 3px var(--card)}
+.heat .h{text-align:center;color:var(--muted)}
+.heat .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);margin-top:10px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.banner{background:color-mix(in srgb,var(--late) 15%,var(--card));border:1px solid color-mix(in srgb,var(--late) 40%,var(--line));border-radius:10px;padding:10px 14px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:500;max-width:90vw;z-index:9}
+.toast[hidden]{display:none}
+.member,.exr{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.member input{flex:1}.exr .t{flex:1;min-width:0;font-size:14px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+.form{display:flex;flex-direction:column;gap:12px}
+.err{color:var(--bad);font-size:13px}
+@media (prefers-reduced-motion:no-preference){button{transition:filter .15s}button:hover:not(:disabled){filter:brightness(1.07)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Team Time Clock</h1>
+    <nav id="nav">
+      <a href="#clock" data-v="clock">Check in</a>
+      <a href="#dashboard" data-v="dashboard">Dashboard</a>
+      <a href="#exceptions" data-v="exceptions">Exceptions</a>
+      <a href="#team" data-v="team">Team &amp; rules</a>
+    </nav>
+  </header>
+  <div id="note" class="banner" hidden></div>
+
+  <section id="v-lock" class="view" hidden>
+    <form class="panel form" id="lockForm" style="max-width:360px">
+      <h2>Manager PIN required</h2>
+      <input id="lockPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4-digit PIN" aria-label="Manager PIN">
+      <div class="err" id="lockErr" hidden>Wrong PIN</div>
+      <button class="pri">Unlock</button>
+    </form>
+  </section>
+
+  <section id="v-clock" class="view">
+    <div class="panel row" style="justify-content:space-between">
+      <div><div class="clock" id="now">--:--</div><div class="muted" id="today"></div></div>
+      <div class="muted" id="inCount"></div>
+    </div>
+    <div class="grid" id="people"></div>
+  </section>
+
+  <section id="v-dashboard" class="view" hidden>
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <button class="pv" aria-label="Previous month">‹</button>
+        <strong class="ml" style="min-width:130px;text-align:center"></strong>
+        <button class="nx" aria-label="Next month">›</button>
+      </div>
+      <button id="export">Export month (CSV)</button>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <div class="panel"><h2>Daily attendance</h2><div class="scroll"><div class="heat" id="heat"></div></div>
+      <div class="legend">
+        <span><i style="background:var(--ok)"></i>On time</span><span><i style="background:var(--late)"></i>Late</span><span><i style="background:var(--bad)"></i>Absent</span><span><i style="background:var(--pend)"></i>Not in yet</span><span><i style="background:var(--off)"></i>Day off</span>
+        <span><i style="background:var(--leave)"></i>Annual leave</span><span><i style="background:var(--sick)"></i>Sick</span><span><i style="background:var(--remote)"></i>Remote / trip</span>
+        <span><i class="c holiday"></i>Public holiday</span><span><i style="background:var(--ok);box-shadow:inset 0 0 0 3px var(--card)"></i>Permission</span>
+      </div>
+    </div>
+    <div class="panel"><h2>Per person</h2><div class="scroll"><table id="ptable"></table></div></div>
+  </section>
+
+  <section id="v-exceptions" class="view" hidden>
+    <div class="panel"><h2>Add exception</h2>
+      <form id="exForm" class="form">
+        <div class="row">
+          <label class="f" style="flex:1 1 140px">Who<select id="exM"></select></label>
+          <label class="f" style="flex:1 1 140px">Type<select id="exT"></select></label>
+        </div>
+        <div class="row">
+          <label class="f">From<input type="date" id="exF" required></label>
+          <label class="f">To<input type="date" id="exTo"></label>
+        </div>
+        <label class="f">Note<input id="exN" placeholder="Optional"></label>
+        <div><button class="pri">Add exception</button></div>
+      </form>
+    </div>
+    <div class="panel"><h2>Fix a day's times</h2>
+      <form id="fxForm" class="form">
+        <div class="row">
+          <label class="f" style="flex:1 1 140px">Member<select id="fxM"></select></label>
+          <label class="f">Date<input type="date" id="fxD" required></label>
+        </div>
+        <div class="row">
+          <label class="f">Check in<input type="time" id="fxI"></label>
+          <label class="f">Check out<input type="time" id="fxO"></label>
+        </div>
+        <div class="muted small">Empty fields clear that time.</div>
+        <div><button class="pri">Save times</button></div>
+      </form>
+    </div>
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <h2 style="margin:0">Exceptions this month</h2>
+        <div class="row"><button class="pv" aria-label="Previous month">‹</button><strong class="ml" style="min-width:110px;text-align:center"></strong><button class="nx" aria-label="Next month">›</button></div>
+      </div>
+      <div id="exList"></div>
+    </div>
+  </section>
+
+  <section id="v-team" class="view" hidden>
+    <div class="panel"><h2>Team members</h2>
+      <div id="members"></div>
+      <form id="addForm" class="row" style="margin-top:12px"><input id="newName" placeholder="Full name" required style="flex:1"><button class="pri">Add</button></form>
+    </div>
+    <div class="panel"><h2>Work rules</h2>
+      <form id="rulesForm" class="form">
+        <div class="row">
+          <label class="f">Start time<input type="time" id="rStart"></label>
+          <label class="f">End time<input type="time" id="rEnd"></label>
+          <label class="f">Grace (minutes)<input type="number" id="rGrace" min="0" max="120" style="width:110px"></label>
+        </div>
+        <div class="row" id="rDays"></div>
+        <div><button class="pri">Save rules</button></div>
+      </form>
+    </div>
+    <div class="panel"><h2>Manager PIN</h2>
+      <p class="muted small" style="margin:0 0 10px">Optional. Locks Dashboard, Exceptions and Team &amp; rules. A deterrent on a shared device, not real security.</p>
+      <form id="pinForm" class="row">
+        <input id="pinIn" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits" aria-label="New PIN" style="width:110px">
+        <button class="pri">Set PIN</button>
+        <button type="button" id="pinOff">Remove PIN</button>
+        <button type="button" id="pinLock">Lock now</button>
+      </form>
+      <div class="muted small" id="pinSt" style="margin-top:8px"></div>
+    </div>
+    <div class="panel"><h2>Data</h2>
+      <div class="row"><button id="bkDl">Download backup</button>
+        <label class="f">Restore backup<input type="file" id="bkFile" accept=".json,application/json"></label></div>
+      <div id="rsBox" class="row" style="margin-top:10px" hidden>
+        <span class="small" id="rsTxt" style="flex:1 1 200px"></span>
+        <button class="danger" id="rsOk">Confirm overwrite</button><button id="rsNo">Cancel</button>
+      </div>
+      <p class="muted small" style="margin-bottom:0">Data is stored only in this browser. Download a backup regularly.</p>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const KEY="ttc.v1",DAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const DEF={start:"09:00",end:"17:00",grace:15,workdays:[0,1,2,3,4]};
+const TYPES={leave:"Annual leave",sick:"Sick leave",remote:"Remote work",trip:"Business trip",perm:"Permission (late/early OK)",holiday:"Public holiday"};
+const KL={ontime:"On time",late:"Late",absent:"Absent",pending:"Not in yet",off:"Day off",holiday:"Public holiday",leave:"Annual leave",sick:"Sick leave",remote:"Remote/Trip",future:""};
+const S={settings:{...DEF},team:{},att:{},exceptions:[],month:ym(new Date()),sample:false,unlocked:false,pending:null};
+const $=id=>document.getElementById(id);
+function pad(n){return String(n).padStart(2,"0")}
+function ym(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)}
+function ymd(d){return ym(d)+"-"+pad(d.getDate())}
+function hm(d){return pad(d.getHours())+":"+pad(d.getMinutes())}
+function toMin(t){return t?(+t.slice(0,2))*60+(+t.slice(3,5)):null}
+function fmt(m){if(m==null||isNaN(m))return"—";m=Math.round(m);return pad(Math.floor(m/60))+":"+pad(m%60)}
+function toast(t){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2500)}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+
+/* ---------- storage ---------- */
+function load(){
+  try{const j=JSON.parse(localStorage.getItem(KEY)||"null");
+    if(j&&typeof j==="object")apply(j)}catch(e){}
+}
+function apply(j){
+  S.settings={...DEF,...(j.settings||{})};
+  if(!Array.isArray(S.settings.workdays))S.settings.workdays=DEF.workdays.slice();
+  S.team=j.team&&typeof j.team==="object"?j.team:{};
+  S.att=j.att&&typeof j.att==="object"?j.att:{};
+  S.exceptions=Array.isArray(j.exceptions)?j.exceptions:[];
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify({settings:S.settings,team:S.team,att:S.att,exceptions:S.exceptions}));return true}
+  catch(e){toast("Couldn't save. Storage is full or blocked.");return false}
+}
+
+/* ---------- data helpers ---------- */
+function sampleData(){
+  const names=["Omar (example)","Mariam (example)","Youssef (example)","Nour (example)","Karim (example)","Salma (example)"];
+  const team={},att={};let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+  const now=new Date(),y=now.getFullYear(),mo=now.getMonth(),month=ym(now);att[month]={};
+  names.forEach((n,i)=>{const id="s"+i;team[id]={name:n};const days={};
+    for(let d=1;d<now.getDate();d++){const dt=new Date(y,mo,d);if(!DEF.workdays.includes(dt.getDay()))continue;
+      if(rnd()<.06)continue;const a=8*60+40+Math.round(rnd()*(i===2?55:35)),b=17*60-10+Math.round(rnd()*70);
+      days[ymd(dt)]={in:fmt(a),out:fmt(b)};}
+    const t=new Date();if(DEF.workdays.includes(t.getDay())&&i<4)days[ymd(t)]={in:fmt(8*60+45+i*7)};
+    att[month][id]={days};});
+  return {team,att};
+}
+function D(){S.sample=!Object.keys(S.team).length;if(!S.sample)return S;return S._s||(S._s=sampleData())}
+function membersOf(team){return Object.entries(team).map(([id,m])=>({id,...m})).sort((a,b)=>a.name.localeCompare(b.name))}
+function exOf(id,date){return S.exceptions.filter(e=>(e.memberId==="all"||e.memberId===id)&&e.from<=date&&date<=(e.to||e.from)).map(e=>e.type)}
+
+/* ---------- KPI maths ---------- */
+function stats(id,month){
+  const rec=(D().att[month]?.[id]?.days)||{},st=S.settings,[y,m]=month.split("-").map(Number),n=new Date(y,m,0).getDate(),today=ymd(new Date());
+  const s0=toMin(st.start),e0=toMin(st.end),grace=+st.grace||0,exp=e0-s0;
+  const r={sched:0,present:0,late:0,lateMin:0,ins:[],outs:[],hrs:[],ot:0,early:0,missOut:0,absent:0,leave:0,sick:0,remote:0,cells:[]};
+  for(let d=1;d<=n;d++){
+    const date=`${month}-${pad(d)}`,wd=new Date(y,m-1,d).getDay(),x=rec[date],ex=exOf(id,date),has=t=>ex.includes(t);
+    const hol=has("holiday"),lv=has("leave"),sk=has("sick"),rem=has("remote")||has("trip"),perm=has("perm");
+    const work=st.workdays.includes(wd)&&!hol;let k;
+    if(date>today){k=hol?"holiday":lv?"leave":sk?"sick":rem?"remote":"future";if(work){if(lv)r.leave++;else if(sk)r.sick++}}
+    else if(x?.in){const a=toMin(x.in);r.present++;if(work)r.sched++;r.ins.push(a);
+      if(work&&!perm&&a>s0+grace){r.late++;r.lateMin+=a-s0;k="late"}else k="ontime";
+      if(rem&&work)r.remote++;
+      if(x.out){const b=toMin(x.out);r.outs.push(b);const h=b-a;r.hrs.push(h);r.ot+=Math.max(0,h-exp);if(b<e0&&!perm)r.early++}
+      else if(date<today)r.missOut++;}
+    else if(!work)k=hol?"holiday":"off";
+    else if(lv){r.leave++;k="leave"}
+    else if(sk){r.sick++;k="sick"}
+    else if(rem){r.sched++;r.present++;r.remote++;k="remote"}
+    else if(date===today)k="pending";
+    else{r.sched++;r.absent++;k="absent"}
+    r.cells.push({date,k,x,ex,perm});
+  }
+  return r;
+}
+const avg=a=>a.length?a.reduce((p,c)=>p+c,0)/a.length:null;
+
+/* ---------- views ---------- */
+const VIEWS=["clock","dashboard","exceptions","team"];
+function show(){
+  let v=(location.hash||"#clock").slice(1);if(!VIEWS.includes(v))v="clock";
+  const locked=v!=="clock"&&S.settings.pin&&!S.unlocked;
+  document.querySelectorAll(".view").forEach(e=>e.hidden=e.id!==(locked?"v-lock":"v-"+v));
+  document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("on",a.dataset.v===v));
+  if(locked){$("lockPin").value="";$("lockErr").hidden=true}
+  render();
+}
+function render(){
+  const d=D(),note=$("note");
+  if(S.sample){note.hidden=false;note.textContent="Example data is shown. Add your real team under Team & rules and the example disappears."}else note.hidden=true;
+  document.querySelectorAll(".ml").forEach(e=>{const [y,m]=S.month.split("-").map(Number);e.textContent=new Date(y,m-1,1).toLocaleDateString(undefined,{month:"long",year:"numeric"})});
+  renderClock();
+  if(!$("v-dashboard").hidden)renderDash();
+  if(!$("v-exceptions").hidden)renderEx();
+  if(!$("v-team").hidden)renderTeam();
+}
+function renderClock(){
+  const now=new Date(),date=ymd(now),month=ym(now),d=D(),list=membersOf(d.team);
+  $("now").textContent=hm(now);$("today").textContent=now.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  const box=$("people");box.replaceChildren();let inNow=0;
+  const s0=toMin(S.settings.start)+(+S.settings.grace||0);
+  for(const p of list){
+    const x=d.att[month]?.[p.id]?.days?.[date]||{},card=document.createElement("div");card.className="panel person";
+    const nm=document.createElement("strong");nm.textContent=p.name;
+    const st=document.createElement("div");st.className="st";const dot=document.createElement("span");dot.className="dot";const tx=document.createElement("span");
+    const btn=document.createElement("button");btn.className="pri";
+    if(!x.in){tx.textContent="Not in yet";btn.textContent="Check in";btn.onclick=()=>punch(p.id,"in")}
+    else if(!x.out){inNow++;dot.classList.add(toMin(x.in)>s0?"late":"in");tx.textContent="In since "+x.in+(toMin(x.in)>s0?" · late":"");btn.textContent="Check out";btn.onclick=()=>punch(p.id,"out")}
+    else{dot.classList.add("out");tx.textContent=`${x.in} – ${x.out}`;btn.textContent="Update check-out";btn.className="";btn.onclick=()=>punch(p.id,"out")}
+    if(S.sample)btn.disabled=true;
+    st.append(dot,tx);card.append(nm,st,btn);box.append(card);
+  }
+  $("inCount").textContent=S.sample?"":`${inNow} of ${list.length} in now`;
+}
+function renderDash(){
+  const month=S.month,[y,m]=month.split("-").map(Number),list=membersOf(D().team);
+  const all=list.map(p=>({p,r:stats(p.id,month)}));
+  const sum=f=>all.reduce((a,o)=>a+f(o.r),0),cat=f=>all.flatMap(o=>f(o.r));
+  const sched=sum(r=>r.sched),pres=sum(r=>Math.min(r.present,r.sched)),late=sum(r=>r.late),arr=sum(r=>r.ins.length);
+  const tiles=[
+    ["Attendance",sched?Math.round(pres/sched*100)+"%":"—",`${pres} of ${sched} expected days`],
+    ["On-time arrivals",arr?Math.round((arr-late)/arr*100)+"%":"—",`${late} late arrivals`],
+    ["Average arrival",fmt(avg(cat(r=>r.ins))),"Start "+S.settings.start],
+    ["Average departure",fmt(avg(cat(r=>r.outs))),"End "+S.settings.end],
+    ["Avg hours / day",fmt(avg(cat(r=>r.hrs))),"Overtime "+fmt(sum(r=>r.ot))+" h"],
+    ["Absences",sum(r=>r.absent),`${sum(r=>r.missOut)} missing check-outs`],
+    ["Leave & sick days",sum(r=>r.leave+r.sick),`${sum(r=>r.leave)} leave · ${sum(r=>r.sick)} sick`]];
+  $("tiles").innerHTML=tiles.map(t=>`<div class="panel tile"><div class="l">${t[0]}</div><div class="v mono">${t[1]}</div><div class="s">${t[2]}</div></div>`).join("");
+  const n=new Date(y,m,0).getDate(),heat=$("heat");heat.style.gridTemplateColumns=`minmax(110px,160px) repeat(${n},minmax(20px,1fr))`;
+  let h=`<div></div>`;for(let i=1;i<=n;i++)h+=`<div class="h">${i}<br>${DAYS[new Date(y,m-1,i).getDay()][0]}</div>`;
+  heat.innerHTML=h;
+  for(const {p,r} of all){const nm=document.createElement("div");nm.className="n";nm.textContent=p.name;heat.append(nm);
+    for(const c of r.cells){const e=document.createElement("div");e.className="c "+c.k+(c.perm?" perm":"");
+      e.title=`${p.name} · ${c.date}`+(c.x?.in?` · ${c.x.in}–${c.x.out||"?"}`:` · ${KL[c.k]||c.k}`)+(c.ex.length?" · "+c.ex.map(t=>TYPES[t]).join(", "):"");heat.append(e)}}
+  const head=["Name","Present","Attendance","Late","Avg arrival","Avg departure","Avg hours","Overtime","Left early","No check-out","Absent","Leave","Sick","Remote/Trip"];
+  const rows=all.map(({p,r})=>[p.name,r.present,r.sched?Math.round(Math.min(r.present,r.sched)/r.sched*100)+"%":"—",r.late,fmt(avg(r.ins)),fmt(avg(r.outs)),fmt(avg(r.hrs)),fmt(r.ot),r.early,r.missOut,r.absent,r.leave,r.sick,r.remote]);
+  S.last={head,rows,all};
+  const t=$("ptable");t.replaceChildren();const tr=document.createElement("tr");head.forEach(x=>{const th=document.createElement("th");th.textContent=x;tr.append(th)});t.append(tr);
+  rows.forEach(rw=>{const tr=document.createElement("tr");rw.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if((i===3&&v>=3)||(i===10&&v>=2)||(i===9&&v>0))td.className="warn";tr.append(td)});t.append(tr)});
+}
+function fill(sel,opts){const v=sel.value;sel.replaceChildren(...opts.map(([val,txt])=>{const o=document.createElement("option");o.value=val;o.textContent=txt;return o}));if(opts.some(o=>o[0]===v))sel.value=v}
+function renderEx(){
+  const list=membersOf(S.team);
+  fill($("exM"),[["all","Everyone"],...list.map(p=>[p.id,p.name])]);
+  fill($("exT"),Object.entries(TYPES));
+  fill($("fxM"),list.length?list.map(p=>[p.id,p.name]):[["","(add team first)"]]);
+  if(!$("exF").value)$("exF").value=ymd(new Date());
+  if(!$("fxD").value){$("fxD").value=ymd(new Date());prefill()}
+  const box=$("exList");box.replaceChildren();
+  const first=S.month+"-01",last=S.month+"-31";
+  const items=S.exceptions.filter(e=>e.from<=last&&(e.to||e.from)>=first).sort((a,b)=>a.from.localeCompare(b.from));
+  if(!items.length)box.innerHTML=`<p class="muted small">None this month.</p>`;
+  for(const e of items){
+    const row=document.createElement("div");row.className="exr";
+    const who=e.memberId==="all"?"Everyone":(S.team[e.memberId]?.name||"(removed member)");
+    const t=document.createElement("div");t.className="t";
+    const b=document.createElement("strong");b.textContent=who;
+    const rng=e.to&&e.to!==e.from?`${e.from} → ${e.to}`:e.from;
+    t.append(b,document.createElement("br"),document.createTextNode(`${TYPES[e.type]||e.type} · ${rng}${e.note?" · "+e.note:""}`));
+    const del=document.createElement("button");del.textContent="Delete";
+    del.onclick=()=>{if(del.dataset.sure){S.exceptions=S.exceptions.filter(x=>x.id!==e.id);save();render();toast("Deleted")}else{del.dataset.sure=1;del.className="danger";del.textContent="Confirm delete"}};
+    row.append(t,del);box.append(row);
+  }
+}
+function prefill(){const x=S.att[$("fxD").value.slice(0,7)]?.[$("fxM").value]?.days?.[$("fxD").value]||{};$("fxI").value=x.in||"";$("fxO").value=x.out||""}
+function renderTeam(){
+  const box=$("members");box.replaceChildren();
+  const list=membersOf(S.team);
+  if(!list.length)box.innerHTML=`<p class="muted">No one added yet.</p>`;
+  for(const p of list){const row=document.createElement("div");row.className="member";
+    const inp=document.createElement("input");inp.value=p.name;inp.setAttribute("aria-label","Name");inp.onchange=()=>{S.team[p.id].name=inp.value.trim()||p.name;save();toast("Team saved");render()};
+    const del=document.createElement("button");del.textContent="Remove";
+    del.onclick=()=>{if(del.dataset.sure){delete S.team[p.id];save();render()}else{del.dataset.sure=1;del.textContent="Confirm remove"}};
+    row.append(inp,del);box.append(row)}
+  const st=S.settings;$("rStart").value=st.start;$("rEnd").value=st.end;$("rGrace").value=st.grace;
+  $("rDays").innerHTML=DAYS.map((d,i)=>`<label class="row" style="gap:4px"><input type="checkbox" id="wd${i}" ${st.workdays.includes(i)?"checked":""}>${d}</label>`).join("");
+  $("pinSt").textContent=st.pin?"A PIN is set.":"No PIN set. All tabs are open.";
+  $("pinOff").hidden=$("pinLock").hidden=!st.pin;
+}
+
+/* ---------- actions ---------- */
+function punch(id,kind){
+  if(S.sample)return;
+  const now=new Date(),date=ymd(now),month=ym(now),t=hm(now);
+  const mm=S.att[month]||(S.att[month]={}),p=mm[id]||(mm[id]={days:{}});p.days=p.days||{};
+  p.days[date]={...(p.days[date]||{}),[kind]:t};
+  if(save())toast((kind==="in"?"Checked in at ":"Checked out at ")+t);
+  render();
+}
+$("addForm").onsubmit=e=>{e.preventDefault();const n=$("newName").value.trim();if(!n)return;
+  S.team["m"+uid()]={name:n};$("newName").value="";save();render()};
+$("rulesForm").onsubmit=e=>{e.preventDefault();
+  S.settings={...S.settings,start:$("rStart").value||"09:00",end:$("rEnd").value||"17:00",grace:+$("rGrace").value||0,workdays:DAYS.map((_,i)=>i).filter(i=>$("wd"+i).checked)};
+  if(save())toast("Rules saved");render()};
+$("pinForm").onsubmit=e=>{e.preventDefault();const v=$("pinIn").value;
+  if(!/^\d{4}$/.test(v)){toast("PIN must be 4 digits");return}
+  S.settings.pin=v;S.unlocked=true;$("pinIn").value="";save();toast("PIN set");render()};
+$("pinOff").onclick=()=>{delete S.settings.pin;save();toast("PIN removed");render()};
+$("pinLock").onclick=()=>{S.unlocked=false;location.hash="#clock";show()};
+$("lockForm").onsubmit=e=>{e.preventDefault();
+  if($("lockPin").value===S.settings.pin){S.unlocked=true;show()}else{$("lockErr").hidden=false;$("lockPin").value=""}};
+document.querySelectorAll(".pv").forEach(b=>b.onclick=()=>shiftMonth(-1));
+document.querySelectorAll(".nx").forEach(b=>b.onclick=()=>shiftMonth(1));
+function shiftMonth(k){const [y,m]=S.month.split("-").map(Number);S.month=ym(new Date(y,m-1+k,1));render()}
+$("exF").onchange=()=>{if(!$("exTo").value||$("exTo").value<$("exF").value)$("exTo").value=$("exF").value};
+$("exForm").onsubmit=e=>{e.preventDefault();
+  const from=$("exF").value;if(!from)return;let to=$("exTo").value||from;if(to<from)to=from;
+  S.exceptions.push({id:uid(),memberId:$("exM").value,type:$("exT").value,from,to,note:$("exN").value.trim()});
+  $("exN").value="";$("exTo").value="";save();
+  S.month=from.slice(0,7);render();toast("Exception added")};
+$("fxM").onchange=$("fxD").onchange=prefill;
+$("fxForm").onsubmit=e=>{e.preventDefault();
+  const id=$("fxM").value,date=$("fxD").value;if(!id||!date){toast("Choose a member and date");return}
+  const mo=date.slice(0,7),mm=S.att[mo]||(S.att[mo]={}),p=mm[id]||(mm[id]={days:{}});p.days=p.days||{};
+  const x={...(p.days[date]||{})};
+  $("fxI").value?x.in=$("fxI").value:delete x.in;$("fxO").value?x.out=$("fxO").value:delete x.out;
+  if(x.in||x.out)p.days[date]=x;else delete p.days[date];
+  if(save())toast("Times saved");render()};
+
+/* ---------- backup / export ---------- */
+function download(name,text,type){
+  const a=document.createElement("a"),u=URL.createObjectURL(new Blob([text],{type}));
+  a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);
+}
+$("bkDl").onclick=()=>download(`team-clock-backup-${ymd(new Date())}.json`,JSON.stringify({settings:S.settings,team:S.team,att:S.att,exceptions:S.exceptions},null,1),"application/json");
+$("bkFile").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const j=JSON.parse(await f.text());if(!j||typeof j!=="object"||!(j.team||j.att||j.settings))throw 0;
+    S.pending=j;$("rsTxt").textContent=`Replace ALL current data with "${f.name}" (${Object.keys(j.team||{}).length} members)?`;$("rsBox").hidden=false}
+  catch{S.pending=null;$("rsBox").hidden=true;toast("That file isn't a valid backup")}
+};
+$("rsNo").onclick=()=>{S.pending=null;$("rsBox").hidden=true;$("bkFile").value=""};
+$("rsOk").onclick=()=>{if(!S.pending)return;apply(S.pending);S.pending=null;S.unlocked=true;$("rsBox").hidden=true;$("bkFile").value="";save();toast("Backup restored");render()};
+$("export").onclick=()=>{
+  if(!S.last)return;
+  const q=v=>`"${String(v??"").replace(/"/g,'""')}"`,line=r=>r.map(q).join(",");
+  const out=[line(S.last.head),...S.last.rows.map(line),"",line(["Name","Date","Check in","Check out","Hours","Status"])];
+  for(const {p,r} of S.last.all)for(const c of r.cells){
+    if(c.k==="future"||(c.k==="off"&&!c.x))continue;
+    const a=toMin(c.x?.in),b=toMin(c.x?.out);
+    out.push(line([p.name,c.date,c.x?.in||"",c.x?.out||"",a!=null&&b!=null?fmt(b-a):"",KL[c.k]+(c.ex.length?" ("+c.ex.map(t=>TYPES[t]).join(", ")+")":"")]));
+  }
+  download(`attendance-${S.month}.csv`,"﻿"+out.join("\r\n"),"text/csv;charset=utf-8");
+};
+
+/* ---------- boot ---------- */
+load();
+setInterval(()=>{if(!$("v-clock").hidden)renderClock()},20000);
+addEventListener("hashchange",show);
+show();
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
