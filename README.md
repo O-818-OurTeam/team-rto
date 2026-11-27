@@ -46,7 +46,7 @@ Open http://localhost:8080. The server also prints a `http://192.168.x.x:8080` a
    ```
 2. Commit and push to GitHub.
 3. On GitHub, go to the repo's **Settings → Pages → Build and deployment**. Set Source to "Deploy from a branch", branch to `main`, and folder to `/ (root)`, then click **Save**.
-4. After a minute the app is live at **https://mfawky.github.io/team-rto/**. Share this link with the team.
+4. After a minute the app is live at **https://o-818-ourteam.github.io/**. The code is in the `O-818-OurTeam` organization, in a repo named `o-818-ourteam.github.io`; that special name is what gives the short address. Share this link with the team.
 5. On a phone, use **Add to Home Screen** so it opens like an app. On iPhone: Share → Add to Home Screen. On Android Chrome: menu → Add to Home screen.
 
 ---
