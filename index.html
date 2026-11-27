@@ -512,7 +512,8 @@ const API_URL = "https://script.google.com/macros/s/AKfycbxGVEO3bEnTI_6hlde7QX4e
 /* ===================================================================================== */
 
 const LS = "rto.v1";
-const S = {token:null, data:null, month:null, day:null, busy:false, rep:{}, repLoading:{}};
+const S = {token:null, data:null, month:null, day:null, busy:false, rep:{}, repLoading:{}, seq:0, punchAt:0};
+const SNAP = "rto.state"; // last screen data, so the app opens instantly while it refreshes
 let L = {phone:"", name:"", hasPin:false, step:"phone"};
 const $ = id => document.getElementById(id);
 
@@ -738,7 +739,17 @@ async function run(btn,fn,errEl){
   catch(e){if(!e.auth){if(errEl){errEl.textContent=e.message;errEl.hidden=false}else toast(e.message)}}
   finally{S.busy=false;if(btn){btn.disabled=false;if(btn.textContent==="…")btn.textContent=label}}
 }
-function update(j){S.data=j;S.day=j.day;S.rep={};render();notifyFives(j)}
+function saveSnap(j){try{const c=Object.assign({},j);delete c.token;delete c.fivesNew;localStorage.setItem(SNAP,JSON.stringify(c))}catch(e){}}
+function loadSnap(){try{return JSON.parse(localStorage.getItem(SNAP)||"null")}catch(e){return null}}
+function update(j){S.data=j;S.day=j.day;S.rep={};S._ia=null;saveSnap(j);render();notifyFives(j)}
+// Show the change on screen immediately and save it in the background.
+// If the server says no, show why and re-sync with what the server has.
+function optimistic(mutate,action,data){
+  const seq=++S.seq;
+  mutate(S.data);S._ia=null;S.rep={};render();
+  api(action,data).then(j=>{if(seq===S.seq)update(j)})
+    .catch(e=>{if(e.auth)return;toast(e.message);api("state").then(j=>{if(seq===S.seq)update(j)}).catch(()=>{})});
+}
 function notifyFives(j){
   const ids=j.fivesNew||[];if(!ids.length)return;
   const names=[...new Set(ids.map(id=>firstName((j.members.find(m=>m.id===id)||{}).name||t("someone"))))];
@@ -753,7 +764,7 @@ function showLogin(msg){
   $("lPhone").value=lsGet().phone||"";
   const e=$("lErr");e.textContent=msg||"";e.hidden=!msg;
 }
-function signOutLocal(msg){S.token=null;const o=lsGet();delete o.token;lsSet(o);showLogin(msg)}
+function signOutLocal(msg){S.token=null;const o=lsGet();delete o.token;lsSet(o);try{localStorage.removeItem(SNAP)}catch(e){}showLogin(msg)}
 $("fPhone").onsubmit=e=>{e.preventDefault();const f=e.target;
   run(f.querySelector(".pri"),async()=>{
     const phone=$("lPhone").value.trim(),j=await api("lookup",{phone});
@@ -778,7 +789,7 @@ $("logout").onclick=()=>{api("logout").catch(()=>{});signOutLocal()};
 function enter(j){
   if(j.token)S.token=j.token;
   const o=lsGet();o.token=S.token;o.phone=L.phone||o.phone||"";lsSet(o);
-  L.step="done";S.data=j;S.day=j.day;S.rep={};S.month=S.month||j.today.slice(0,7);
+  L.step="done";S.data=j;S.day=j.day;S.rep={};S._ia=null;S.month=S.month||j.today.slice(0,7);saveSnap(j);
   $("hdr").hidden=false;$("who").textContent=j.me.name;
   document.body.classList.toggle("is-lead",isLead());
   if(!location.hash||location.hash==="#")history.replaceState(null,"","#today");
@@ -919,14 +930,17 @@ function renderToday(){
   if(!x.in){$("myStatus").textContent=t("status.notIn");btn.textContent=t("checkIn");btn.className="pri big";kind="in"}
   else if(!x.out){$("myStatus").textContent=t("status.inAt",{t:x.in});btn.textContent=t("checkOut");btn.className="pri big";kind="out"}
   else{$("myStatus").textContent=t("status.done",{a:x.in,b:x.out,h:fmt(toMin(x.out)-toMin(x.in))});btn.textContent=t("updateOut");btn.className="big";kind="out"}
-  btn.onclick=()=>run(btn,async()=>{
-    const j=await api("punch",{kind});update(j);
+  btn.onclick=()=>{
+    if(Date.now()-S.punchAt<1500)return; // ignore an accidental double tap
+    S.punchAt=Date.now();const now=hm(new Date());
+    optimistic(dd=>{const r=dd.att.find(a=>a.memberId===me.id&&a.date===today);
+      if(kind==="in"){if(r)r.in=now;else dd.att.push({date:today,memberId:me.id,in:now,out:"",mood:""})}else if(r)r.out=now},"punch",{kind});
     if(kind==="in"){
-      const late=dayStatus(me.id,j.today).late;
-      Mascot.act("happy",myBday?pick(lines("birthday")).replace("{n}",firstName(me.name)):pick(lines(!isOfficeDay(j.today)?"bonus":late?"late":"in")));
+      const late=dayStatus(me.id,today).late;
+      Mascot.act("happy",myBday?pick(lines("birthday")).replace("{n}",firstName(me.name)):pick(lines(!isOfficeDay(today)?"bonus":late?"late":"in")));
       confetti(Mascot.el());if(myBday)setTimeout(()=>confetti(Mascot.el()),600);chime("in");
     }else{Mascot.act("wave",pick(lines("out")),2800);chime("out")}
-    toast(t(kind==="in"?"toast.in":"toast.out",{t:j.time}))});
+    toast(t(kind==="in"?"toast.in":"toast.out",{t:now}))};
 
   // streak + coffee quest
   const perks=[],sk=streak(me.id);
@@ -938,7 +952,9 @@ function renderToday(){
   const mb=$("moods");$("moodBox").hidden=!x.in;
   if(x.in)mb.replaceChildren(...Object.keys(MOOD_E).map(k=>{
     const b=el("button",x.mood===k?"on":"");b.type="button";b.setAttribute("aria-pressed",x.mood===k);b.append(el("span",null,MOOD_E[k]),t("mood."+k));
-    b.onclick=()=>run(b,async()=>{update(await api("setMood",{mood:x.mood===k?"":k}));if(x.mood!==k)Mascot.act("happy",t("mood."+k+".say"),1400)});
+    b.onclick=()=>{const v=x.mood===k?"":k;
+      optimistic(dd=>{const r=dd.att.find(a=>a.memberId===me.id&&a.date===today);if(r)r.mood=v},"setMood",{mood:v});
+      if(v)Mascot.act("happy",t("mood."+k+".say"),1400)};
     return b}));
 
   renderSocial();
@@ -965,7 +981,7 @@ function renderToday(){
     if(day===today&&p.id!==me.id&&x2&&x2.in){
       const done=given.includes(p.id),fb=el("button","sm five",done?"🙌":"👋");fb.type="button";fb.disabled=done;
       fb.title=t(done?"fiveDone":"fiveSend",{n:firstName(p.name)});fb.setAttribute("aria-label",fb.title);
-      fb.onclick=()=>run(fb,async()=>{update(await api("highFive",{to:p.id}));Mascot.act("happy",t("fiveSent",{n:firstName(p.name)}),1500);chime("in")});
+      fb.onclick=()=>{optimistic(dd=>{(dd.fivesGiven=dd.fivesGiven||[]).push(p.id)},"highFive",{to:p.id});Mascot.act("happy",t("fiveSent",{n:firstName(p.name)}),1500);chime("in")};
       r.append(fb);
     }
     box.append(r);
@@ -1004,7 +1020,9 @@ function renderSocial(){
     const sub=el("div","sub",names.length?names.join(LANG==="ar"?"، ":", "):t("social.nobody"));sub.dir="auto";
     nm.append(el("b",null,`${e} ${t(label)} · ${ids.length}`),sub);
     const b=el("button","sm"+(joined?"":" pri"),t(joined?"social.out":"social.in"));b.type="button";b.setAttribute("aria-pressed",joined);
-    b.onclick=()=>run(b,async()=>{update(await api("rsvp",{kind:k,join:!joined}));if(!joined){Mascot.act("happy",t(say),1500);chime("in")}});
+    b.onclick=()=>{const myId=S.data.me.id;
+      optimistic(dd=>{const arr=dd.social[k]||[];dd.social[k]=joined?arr.filter(i=>i!==myId):arr.concat(myId)},"rsvp",{kind:k,join:!joined});
+      if(!joined){Mascot.act("happy",t(say),1500);chime("in")}};
     r.append(nm,b);list.append(r);
   });
 }
@@ -1096,7 +1114,9 @@ function renderHistory(){
   const cur=(S.data.members.find(p=>p.id===me.id)||{}).avatar||"";
   $("avGrid").replaceChildren(...AVATARS.map(a=>{
     const b=el("button",a===cur?"on":"",a);b.type="button";b.setAttribute("aria-pressed",a===cur);b.setAttribute("aria-label",a);
-    b.onclick=()=>run(b,async()=>{update(await api("setAvatar",{avatar:a===cur?"":a}));toast(a===cur?t("avatar.removed"):t("avatar.set",{a}))});
+    b.onclick=()=>{const v=a===cur?"":a;
+      optimistic(dd=>{const m=dd.members.find(z=>z.id===me.id);if(m)m.avatar=v;dd.me.avatar=v},"setAvatar",{avatar:v});
+      toast(v?t("avatar.set",{a}):t("avatar.removed"))};
     return b}));
   const tb=$("hTable");tb.replaceChildren();
   const hr=el("tr");["th.date","th.in","th.out","th.hours","th.status",""].forEach(h=>hr.append(el("th",null,h?t(h):"")));tb.append(hr);
@@ -1337,7 +1357,14 @@ function boot(){
   if(!API_URL){only("v-setup");return}
   const s=lsGet();
   if(!s.token){showLogin();return}
-  S.token=s.token;only("v-loading");$("loadMsg").textContent=pick(lines("loading"));$("retry").hidden=true;
+  S.token=s.token;
+  const snap=loadSnap();
+  if(snap&&snap.me){ // show the last known screen right away, then refresh it
+    enter(snap);
+    api("state").then(j=>{if(S.data)update(j)}).catch(e=>{if(!e.auth)toast(e.message)});
+    return;
+  }
+  only("v-loading");$("loadMsg").textContent=pick(lines("loading"));$("retry").hidden=true;
   api("state").then(enter).catch(e=>{if(e.auth)return;$("loadMsg").textContent=e.message;$("retry").hidden=false});
 }
 $("retry").onclick=boot;

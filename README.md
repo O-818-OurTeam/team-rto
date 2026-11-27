@@ -62,6 +62,8 @@ Open http://localhost:8080. The server also prints a `http://192.168.x.x:8080` a
 ## Changing the backend later
 After you edit `Code.gs` in Apps Script, run **`setup`** once more. It's safe to re-run: it adds any new tabs or columns and never duplicates members or questions. Then go to **Deploy → Manage deployments →** pencil icon **→ Version: New version → Deploy**. This keeps the same URL. If you click "New deployment" instead, you get a new URL and must paste it into `index.html` again.
 
+**Speed cache:** the backend keeps a copy of all tabs in Google's cache, so screens load without reading the Sheet every time. Typing in the Sheet clears that copy automatically. If you **delete or insert whole rows** by hand, run the **`refreshCache`** function once from the Apps Script editor (otherwise the copy refreshes by itself within 30 minutes).
+
 ## Privacy notes
 - Phone numbers live only in the private Sheet and in `Seed.gs`, which is never committed. Members never receive each other's numbers. Only the lead sees them.
 - PINs are stored as salted SHA-256 hashes, together with a secret kept in the script's properties. They are never stored in plain text.

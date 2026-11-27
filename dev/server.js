@@ -57,6 +57,7 @@ function formatDate(d, tz, f) {
     .formatToParts(d).map(x => [x.type, x.value]));
   return f.replace("yyyy", p.year).replace("MM", p.month).replace("dd", p.day).replace("HH", p.hour).replace("mm", p.minute);
 }
+const CACHE_STORE = new Map(); // stands in for Apps Script's CacheService
 const ctx = vm.createContext({
   SpreadsheetApp: { getActiveSpreadsheet: () => book },
   Utilities: {
@@ -66,6 +67,14 @@ const ctx = vm.createContext({
     DigestAlgorithm: { SHA_256: "SHA_256" }, Charset: { UTF_8: "UTF_8" }
   },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+  CacheService: { getScriptCache: () => ({
+    get: k => (CACHE_STORE.has(k) ? CACHE_STORE.get(k) : null),
+    getAll: ks => Object.fromEntries(ks.filter(k => CACHE_STORE.has(k)).map(k => [k, CACHE_STORE.get(k)])),
+    put: (k, v) => CACHE_STORE.set(k, String(v)),
+    putAll: o => { for (const [k, v] of Object.entries(o)) { if (String(v).length > 100000) throw new Error("Argument too large"); CACHE_STORE.set(k, String(v)); } },
+    remove: k => CACHE_STORE.delete(k),
+    removeAll: ks => ks.forEach(k => CACHE_STORE.delete(k))
+  }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   ContentService: { createTextOutput: s => ({ s, setMimeType() { return this; } }), MimeType: { JSON: "json" } },
   Logger: { log: m => console.log("[setup]", m) }

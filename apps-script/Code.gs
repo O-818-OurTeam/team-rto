@@ -49,6 +49,7 @@ function doPost(e) {
   } catch (err) {
     out = { ok: false, error: String((err && err.message) || err) };
   } finally {
+    try { flushCache_(); } catch (x) { /* cache is only an optimisation */ }
     try { lock.releaseLock(); } catch (x) { /* not held */ }
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
@@ -57,6 +58,7 @@ function doPost(e) {
 /* ---------------- one-time setup: run from the editor ---------------- */
 
 function setup() {
+  clearCache_();
   const book = SpreadsheetApp.getActiveSpreadsheet();
   Object.keys(TABLES).forEach(function (name) {
     let s = book.getSheetByName(name);
@@ -106,6 +108,7 @@ function setup() {
     }
   }
   pepper_();
+  clearCache_();
   Logger.log("Setup done. Members added: " + added + ". Members in sheet: " + members.length + ". Questions added: " + qAdded + ".");
 }
 
@@ -369,7 +372,7 @@ const ACTIONS = {
     const x = readAll_("Exceptions").filter(function (r) { return r.id === req.id; })[0];
     if (!x) throw err_("alreadyDeleted");
     if (me.role !== "lead" && x.memberId !== me.id) throw err_("deleteOwnOnly");
-    sheet_("Exceptions").deleteRow(x._row);
+    deleteRow_("Exceptions", x._row);
     return state_(me, req.day);
   }
 };
@@ -651,7 +654,7 @@ function upsertAtt_(id, date, patch, by) {
   row.updatedBy = by.name;
   row.updatedAt = Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd HH:mm");
   if (!row.in && !row.out) {
-    if (cur) sheet_("Attendance").deleteRow(cur._row);
+    if (cur) deleteRow_("Attendance", cur._row);
     return;
   }
   if (cur) save_("Attendance", row); else append_("Attendance", row);
@@ -677,15 +680,27 @@ function setSetting_(key, value) {
   if (r) { r.value = value; save_("Settings", r); } else append_("Settings", { key: key, value: value });
 }
 
-/* ---------------- sheet helpers ---------------- */
+/* ---------------- data layer: the Sheet + a fast cache ----------------
+ * Reading one Sheet tab costs ~0.1–0.3 s in Apps Script, and a single screen needs ~10 tabs.
+ * So all tabs are kept as ONE snapshot in CacheService (a few ms) and in memory for the request.
+ * Every write goes to the Sheet first and then updates the snapshot, so the Sheet stays the source of truth.
+ * Editing the Sheet by hand clears the cache (onEdit below); it also expires after CACHE_SECONDS.
+ * All requests run under the script lock, so the snapshot can't go stale between two requests. */
+const CACHE_SECONDS = 1800;
+const CACHE_CHUNK = 24000; // characters per cache entry (entries are limited to 100 KB)
+let DB_ = null, DIRTY_ = false;
+const SHEETS_ = {};
 
 function sheet_(name) {
-  const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
-  if (!s) throw err_("sheetMissing", name);
-  return s;
+  if (!SHEETS_[name]) {
+    const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+    if (!s) throw err_("sheetMissing", name);
+    SHEETS_[name] = s;
+  }
+  return SHEETS_[name];
 }
 
-function readAll_(name) {
+function readSheet_(name) {
   const s = sheet_(name), cols = TABLES[name], n = s.getLastRow();
   if (n < 2) return [];
   return s.getRange(2, 1, n - 1, cols.length).getDisplayValues().map(function (r, i) {
@@ -695,20 +710,83 @@ function readAll_(name) {
   });
 }
 
-function writeRow_(name, rowNum, obj) {
-  const s = sheet_(name), cols = TABLES[name];
-  if (rowNum > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), 200);
-  s.getRange(rowNum, 1, 1, cols.length).setNumberFormat("@")
-    .setValues([cols.map(function (c) { return obj[c] == null ? "" : String(obj[c]); })]);
+function db_() {
+  if (DB_) return DB_;
+  try {
+    const c = CacheService.getScriptCache(), count = Number(c.get("db_n"));
+    if (count > 0) {
+      const keys = [];
+      for (let i = 0; i < count; i++) keys.push("db_" + i);
+      const parts = c.getAll(keys);
+      if (keys.every(function (k) { return parts[k] != null; })) {
+        DB_ = JSON.parse(keys.map(function (k) { return parts[k]; }).join(""));
+        if (Object.keys(TABLES).every(function (t) { return Array.isArray(DB_[t]); })) return DB_;
+      }
+    }
+  } catch (e) { /* fall back to the Sheet */ }
+  DB_ = {};
+  Object.keys(TABLES).forEach(function (name) { DB_[name] = readSheet_(name); });
+  DIRTY_ = true;
+  return DB_;
 }
 
-function save_(name, obj) { writeRow_(name, obj._row, obj); }
+function flushCache_() {
+  if (!DB_ || !DIRTY_) return;
+  const json = JSON.stringify(DB_), entries = {};
+  let i = 0;
+  for (let p = 0; p < json.length; p += CACHE_CHUNK) entries["db_" + (i++)] = json.slice(p, p + CACHE_CHUNK);
+  entries.db_n = String(i);
+  try { CacheService.getScriptCache().putAll(entries, CACHE_SECONDS); }
+  catch (e) { clearCache_(); }
+  DIRTY_ = false;
+}
 
-function append_(name, obj) { writeRow_(name, sheet_(name).getLastRow() + 1, obj); }
+function clearCache_() {
+  try { CacheService.getScriptCache().remove("db_n"); } catch (e) {}
+  DB_ = null;
+  DIRTY_ = false;
+}
+
+// Runs automatically when someone edits the Sheet by hand, so the app sees the change right away.
+function onEdit() { clearCache_(); }
+// Run this from the editor after deleting/inserting rows by hand (those don't trigger onEdit).
+function refreshCache() { clearCache_(); Logger.log("Cache cleared. The next request reads the Sheet again."); }
+
+function readAll_(name) {
+  return (db_()[name] || []).map(function (r) { return Object.assign({}, r); });
+}
+
+function writeRow_(name, rowNum, obj, isNew) {
+  const s = sheet_(name), cols = TABLES[name];
+  const vals = cols.map(function (c) { return obj[c] == null ? "" : String(obj[c]); });
+  if (rowNum > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), 200);
+  const range = s.getRange(rowNum, 1, 1, cols.length);
+  if (isNew) range.setNumberFormat("@"); // keep phone numbers, times and dates as plain text
+  range.setValues([vals]);
+  const rows = db_()[name], row = { _row: rowNum };
+  cols.forEach(function (c, j) { row[c] = vals[j].trim(); });
+  const at = rows.map(function (r) { return r._row; }).indexOf(rowNum);
+  if (at >= 0) rows[at] = row; else rows.push(row);
+  DIRTY_ = true;
+}
+
+function save_(name, obj) { writeRow_(name, obj._row, obj, false); }
+
+function append_(name, obj) {
+  const last = db_()[name].reduce(function (m, r) { return Math.max(m, r._row); }, 1);
+  writeRow_(name, last + 1, obj, true);
+}
+
+function deleteRow_(name, rowNum) {
+  sheet_(name).deleteRow(rowNum);
+  DB_[name] = db_()[name].filter(function (r) { return r._row !== rowNum; })
+    .map(function (r) { if (r._row > rowNum) r._row--; return r; });
+  DIRTY_ = true;
+}
 
 function deleteWhere_(name, pred) {
-  const rows = readAll_(name).filter(pred), s = sheet_(name);
-  for (let i = rows.length - 1; i >= 0; i--) s.deleteRow(rows[i]._row);
+  const rows = readAll_(name).filter(pred).sort(function (a, b) { return b._row - a._row; });
+  rows.forEach(function (r) { deleteRow_(name, r._row); });
 }
 
 /* ---------------- small utils ---------------- */
