@@ -1,0 +1,6 @@
+# Holds real phone numbers – paste into Apps Script only, never commit.
+apps-script/Seed.gs
+# Wednesday questions with answers – paste into Apps Script only (coffee is on the line).
+apps-script/Questions.gs
+# Local test server data (contains members' phone numbers).
+dev/data.json
