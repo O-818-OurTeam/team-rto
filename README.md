@@ -11,7 +11,7 @@ Office check-ins for the team, made for phones.
 | Lead | All of the above, plus add, edit or remove members · add or fix anyone's times · reset a PIN · leave, sick days and holidays · monthly dashboard and CSV export · office rules |
 
 **Login:** On the first visit you enter your phone number, the page says "Welcome, Eslam!", and you create a 4-digit PIN. After that you log in with phone + PIN. The phone stays signed in for 30 days.
-**Defaults:** office days are Monday and Wednesday, start is 10:30, late is after 10:45 (15 min grace), and leaving before 17:00 counts as left early. The lead can change all of these in **Team → Office rules**.
+**Defaults (set automatically, Ahmed can change them all in Team → Office rules):** office days Monday and Wednesday, start 10:30, late after 11:00 (30 min grace), leaving before 17:00 counts as left early, tech questions on Monday and Wednesday, and **check-in only at the office**: VHUB-2 within 500 m (VHUB-1, Dallah and Zayyan are preset for "work from another office" days; VHUB-1 starts on VHUB-2's pin until Ahmed sets its exact spot).
 
 ---
 
@@ -60,11 +60,17 @@ Open http://localhost:8080. The server also prints a `http://192.168.x.x:8080` a
 - **Absences before launch:** `setup` sets "Count absences from" to the launch day, so earlier Mondays and Wednesdays don't count as absent. The lead can change this date in Office rules.
 
 ## Changing the backend later
-After you edit `Code.gs` in Apps Script, run **`setup`** once more. It's safe to re-run: it adds any new tabs or columns and never duplicates members or questions. Then go to **Deploy → Manage deployments →** pencil icon **→ Version: New version → Deploy**. This keeps the same URL. If you click "New deployment" instead, you get a new URL and must paste it into `index.html` again.
+After you paste a new `Code.gs` into Apps Script, go to **Deploy → Manage deployments →** pencil icon **→ Version: New version → Deploy**. This keeps the same URL. If you click "New deployment" instead, you get a new URL and must paste it into `index.html` again.
+
+You don't need to run `setup` again: on the first request after a new version, the backend labels any new Sheet columns and moves settings that are still at an **old default** to the new default (for example grace 15 → 30). Anything Ahmed changed is kept. (`setup` is still safe to re-run if you like.)
 
 **Speed cache:** the backend keeps a copy of all tabs in Google's cache, so screens load without reading the Sheet every time. Typing in the Sheet clears that copy automatically. If you **delete or insert whole rows** by hand, run the **`refreshCache`** function once from the Apps Script editor (otherwise the copy refreshes by itself within 30 minutes).
 
+**Office location rule:** on by default (see Defaults). Ahmed can fix an office's spot in Team → Office rules by standing there and tapping **📍 I'm here now**. Phones only share their location over **https**, so it works on the GitHub Pages link; on a local `http://192.168…` test address it shows "location only works on the https link".
+
 ## Privacy notes
 - Phone numbers live only in the private Sheet and in `Seed.gs`, which is never committed. Members never receive each other's numbers. Only the lead sees them.
+- Location (only when the office rule is on) is sent with the check-in, compared with the office circle, and dropped. Only the office's own coordinates are stored (Settings tab). The phone's GPS can be faked, so this is a nudge, not proof.
+- Birthdays are stored as day + month only. Birthday wishes are stored like high-fives (who → whom, which day).
 - PINs are stored as salted SHA-256 hashes, together with a secret kept in the script's properties. They are never stored in plain text.
 - Weak spot: on the very first visit, anyone who knows a teammate's number could set that teammate's PIN first. To make this unlikely, ask everyone to join on the same day. If it happens, the lead can reset that PIN.

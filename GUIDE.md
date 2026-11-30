@@ -76,16 +76,25 @@ Use the test script once before launch. Use the rules and FAQ to answer the team
 | C12 | **My history** → **Your avatar** → tap an emoji | The emoji shows next to your name on the team board. Tap it again to remove it |
 | C13 | First visit with PIN 1234 or 0000 | It's saved, with a toast: "Bold PIN choice. Hackers love that one 😅" |
 | C14 | Type a wrong PIN | The error comes with a joke ("🕵️ Nice try, Sherlock.") |
+| C15 | No birthday saved yet: Today shows **"🎂 Add your birthday…"**. Tap **Add it** (or ✕ to hide it) | Opens My history → **🎂 Your birthday**. Pick day + month (no year) → **Save birthday**. Impossible dates like 30 Feb are refused. **Remove** clears it |
+| C16 | A teammate's birthday is in the next 7 days | Today shows "🎈 Birthday coming up: Omar (Wed 2 Dec)" |
+| C16b | On a teammate's birthday | Today shows **"🎂 It's Bassant's birthday today!"** with **🎉 Send wishes** (once per person; it becomes "Wishes sent"). A cake shows next to their name on the board |
+| C16c | Open the app on your own birthday | Party hat + double confetti, and Clocky says who wished you ("🎂 Omar & Tarek wished you a happy birthday!"). The card keeps the count for the day |
+| C17 | Open Today before checking in (the office rule is **on by default**) | The first time, the button says **📍 Share my location to check in**; tap it and allow. Away from the office: **🔒 Check in at the office** (disabled) with "You're about 4.2 km from VHUB-2". Walk in and it unlocks by itself: "📍 You're at VHUB-2" → **Check in** |
+| C17b | Stand in another office (VHUB-1, Dallah, Zayyan) | "You're at Dallah, but your office today is VHUB-2" + **🏢 I'm working from Dallah today**. One tap adds the entry for today and unlocks check-in. Your name on the team board shows "🏢 Dallah". For several days ahead: My history → Leave & permissions → **Work from another office** → pick the office |
+| C18 | *(rule on)* Block location in the browser | Button stays locked with "Location is blocked… allow it in the site settings" and a **Try again** link |
 
 ## D. Fun features: lead test script
 
 | # | Do this | You should see |
 |---|---|---|
-| D1 | **Team → Edit** someone → **Birthday** → Save | "🎂 date" in their row. On the day itself: a "🎂 Happy birthday" banner for everyone, a cake next to their name, and a party hat on Clocky plus double confetti for them |
+| D1 | **Team → Edit** someone → **Birthday** → Save (members can also set their own in My history) | "🎂 date" in their row. On the day itself: a "🎂 Happy birthday" banner for everyone, a cake next to their name, and a party hat on Clocky plus double confetti for them |
 | D2 | **Today** on the question day | The lead sees the correct answer straight away (green) to run the discussion. The lead isn't in the coffee race |
 | D3 | **Dashboard → ☕ Coffee champions** | Everyone with "Office x/y · Quiz x/y". Champions are on top with ☕ |
 | D4 | Tap **Mark coffee given** on a champion | It becomes "Given ✓ (undo)". The member's Wrapped then says "Enjoy your coffee!" |
 | D5 | **Team → Office rules → Tech question days** | Tick one or more days (e.g. Mon & Wed). Each ticked day gets its own question. Untick all to switch the questions off |
+| D7 | **Team → Office rules → Check-in only at the office** (on by default) | **Main office** (VHUB-2), **Circle** (500 m) and the 4 offices, each with its location and **Check it on Google Maps ↗**. To fix a location: stand there and tap **📍 I'm here now**, or paste coordinates / a Google Maps link / 30°04'57.7"N 31°01'21.9"E. **+ Add office** / ✕ to add or remove. Untick to switch the rule off |
+| D8 | **Dashboard → ☕ Coffee champions** with 2+ champions | Instead of single buttons: **🎡 Spin the wheel (N champions)**. Spin → it lands on one name → **☕ Give the coffee to …**. Afterwards: "🎡 The wheel picked …". Undo with "Given ✓ (undo)" if needed |
 | D6 | Google Sheet → **Questions** tab | Edit, reorder or add questions: topic, question, a–d, answer letter, explanation, meeting prompt, **intro** (plain-words background shown before answering) and **link** (one or more URLs separated by spaces, shown after answering). One question per question day, in row order |
 
 ## Automatic, nothing to do
@@ -108,15 +117,16 @@ Use the test script once before launch. Use the rules and FAQ to answer the team
 ## The rules (how the app decides)
 
 - **Office days:** Monday and Wednesday. The lead can change them.
-- **Late:** checked in after **10:30 + 15 min grace = 10:45** on an office day, unless that day has a *Permission* entry.
+- **Late:** checked in after **10:30 + 30 min grace = 11:00** on an office day, unless that day has a *Permission* entry.
 - **Left early:** checked out before **17:00** on an office day, without a *Permission* entry.
 - **Absent:** an office day in the past with no check-in and no leave, sick, remote or holiday entry. Days before "Count absences from" (the launch day) never count.
 - **Remote work / business trip:** counts as present.
 - **Coming in on a non-office day:** counts as a bonus day. It's never late and never absent.
+- **Office location rule (on by default):** checking in, and typing today's arrival time by hand, need the phone's location inside the circle (500 m) around **your office for that day**: VHUB-2, unless you added "Work from another office" (VHUB-1, Dallah or Zayyan). Up to 150 m of GPS inaccuracy is forgiven. Checking out, fixing past days, and the lead adding times for someone else aren't location-checked. The location is compared, never saved.
 - **Check-in/out button times** come from the server (Cairo time), not the phone's clock. Times typed by hand are saved as typed, but can't be in the future.
 - **Streak:** office days in a row with a check-in. Leave, sick, remote and holidays don't break it, and today doesn't count until you check in.
-- **Coffee champion** (per month, lead excluded): came in on **every** office day of the month (excused days don't count against you) **and** answered **every** weekly question correctly. If you were on leave that day, a missed question doesn't count. The list is final once the month ends.
-- **Tech question:** one per question day (Wednesday by default, and the lead can pick several days). It can only be answered that day, with one try. The 42 starter questions were written by Claude (AI) for this team and live in the Sheet's Questions tab. Nothing is generated live.
+- **Coffee champion** (per month, lead excluded): checked in **and out** on **every** office day of the month (excused days don't count against you; a forgotten check-out does) **and** answered **every** tech question correctly. If you were on leave that day, a missed question doesn't count. **Several champions → one coffee:** Ahmed spins the wheel and it picks the winner.
+- **Tech question:** one per question day (**Monday and Wednesday** by default; the lead can change the days). It can only be answered that day, with one try. The 42 starter questions were written by Claude (AI) for this team and live in the Sheet's Questions tab. Nothing is generated live.
 - **Breakfast & roof coffee sign-ups:** for today on office days, otherwise for the next office day. Anyone can join or leave; everyone sees who's in.
 
 ## Who sees what
@@ -158,7 +168,19 @@ Ask Ahmed: Team → **Edit** → new phone. Your PIN and history stay the same.
 No. Teammates only see what time you came in. "Late" is visible only to you (in your history) and to the lead.
 
 **"Does it track my location?"**
-No. There's no GPS and no location at all. It works on trust: you tap when you arrive.
+No tracking. With *Check-in only at the office* (on by default), the app asks the phone where it is **only on the Today screen, only until you check in**, and only compares it with the office circle. The location is never saved or shown to anyone, and the app stops asking once you've checked in. If the rule is off, it never asks.
+
+**"The check-in button is locked but I'm in the office."**
+GPS is weak inside buildings. Wait a few seconds or step near a window. It unlocks by itself as soon as the phone's location lands in the circle. If it says location is blocked, allow it in the browser's site settings (🔒 / ⓘ next to the address) and tap **Try again**. Still stuck: ask Ahmed to add your check-in (Team) or to make the circle bigger.
+
+**"I'm working from Dallah / Zayyan / VHUB-1 today."**
+Open Today there: tap **🏢 I'm working from Dallah today**, then Check in. Planning ahead? My history → Leave & permissions → **Work from another office** → pick the office and the dates.
+
+**"Location says it only works on the https link."**
+Use the real app link (https://o-818-ourteam.github.io/team-rto/), not a local test address.
+
+**"How do I add my birthday?"**
+My history → **🎂 Your birthday** → day + month → Save. No year needed. The team sees a "coming up" note a week before and a 🎂 on the day.
 
 **"I had permission to come late / I'm on leave."**
 Add it yourself under My history → **Leave & permissions** (note who OK'd it), or ask Ahmed to add it. Then that day isn't counted as late or absent.
@@ -169,14 +191,14 @@ No. You can see one day at a time on the team board (who came in and when), not 
 **"How do I put it on my home screen?"**
 iPhone (Safari): Share → *Add to Home Screen*. Android (Chrome): ⋮ menu → *Add to Home screen* / *Install app*.
 
-**"I missed the Wednesday question / I was on leave."**
+**"I missed the Monday/Wednesday question / I was on leave."**
 If you were on leave, sick or remote that day, it doesn't count against your coffee quest. Otherwise an unanswered question counts as not correct. The question can only be answered on its day.
 
 **"Can people see that I got the question wrong?"**
 No. Teammates only see totals ("7 answered · 5 got it right"). Only the lead sees per-person scores, for the coffee.
 
 **"How do I win the coffee?"**
-Come in every office day of the month (leave and permissions are fine) and get every weekly question right. Track it under your status ("☕ Coffee quest") or in My history.
+Check in **and out** every office day of the month (leave and permissions are fine) and get every tech question right. Track it under your status ("☕ Coffee quest") or in My history. If more than one person makes it, Ahmed spins the 🎡 wheel and one wins the coffee.
 
 **"What are the 4 buttons under Check out?"**
 That's your mood for the day (☕ 🚀 🧟 🚗). It shows next to your name on the team board, just for fun. Nothing is scored.

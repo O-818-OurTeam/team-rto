@@ -123,6 +123,23 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
 .tag.late{background:color-mix(in srgb,var(--late) 20%,var(--card));color:var(--late)}
 .r.you b::after{content:var(--you);color:var(--muted);font-weight:400}
 .center{text-align:center}
+#bdAsk a,#bdAsk button{white-space:nowrap}
+.geoNote{text-align:center;color:var(--muted);margin-top:-4px}
+.geoNote.ok{color:var(--in)}
+.offList{display:flex;flex-direction:column;gap:8px}
+.offRow{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.offRow .oName{flex:1;font-weight:600}
+.offRow .row{gap:8px;align-items:center}
+.wishBox{display:flex;flex-direction:column;gap:8px;background:color-mix(in srgb,var(--leave) 14%,var(--card));border:1px solid color-mix(in srgb,var(--leave) 40%,var(--line));border-radius:10px;padding:10px 14px;font-size:14px}
+.wishBox .row{gap:10px;align-items:center}
+.spinBox{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:8px 0}
+.wheelWrap{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+.wheelBox{max-width:380px;width:100%;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.wheelStage{position:relative;width:min(300px,78vw);aspect-ratio:1}
+.wheel{width:100%;height:100%;display:block;transform-origin:50% 50%}
+.wheelPtr{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:28px;line-height:1;color:var(--late);z-index:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.wheelRes{font-weight:700;font-size:17px;min-height:1.4em}
+.geoBox{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
 .sub-acts{display:flex;justify-content:center;flex-wrap:wrap;gap:2px 18px}
 @media (prefers-reduced-motion:no-preference){button{transition:filter .15s}button:hover:not(:disabled){filter:brightness(1.07)}}
 
@@ -332,10 +349,13 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
       </div>
       <div><div class="clock" id="now">--:--</div><div class="muted" id="todayLbl"></div></div>
       <div class="banner fest" id="festNote" hidden></div>
+      <div class="wishBox" id="wishBox" aria-live="polite" hidden></div>
       <div class="banner" id="offNote" hidden></div>
+      <div class="banner fest row between nowrap" id="bdAsk" hidden><span data-i="bd.ask"></span><span class="row nowrap"><a href="#history" class="link" id="bdAskGo" data-i="bd.askGo"></a><button type="button" class="link" id="bdAskX" data-i-aria="close">✕</button></span></div>
       <div class="status"><span class="dot" id="myDot"></span><span id="myStatus"></span></div>
       <div class="muted small" id="perks" hidden></div>
       <button class="pri big" id="punch"></button>
+      <div class="geoNote small" id="geoNote" hidden><span id="geoTxt"></span> <button type="button" class="link" id="geoRetry" data-i="geo.retry" hidden></button><button type="button" class="link" id="geoOther" hidden></button></div>
       <div id="moodBox" hidden>
         <div class="muted small" style="margin-bottom:6px" data-i="moodLabel"></div>
         <div class="moods" id="moods"></div>
@@ -390,6 +410,7 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
       <form id="myExForm" class="form">
         <div class="row">
           <label class="f" style="flex:1 1 160px"><span data-i="type"></span><select id="myExT"></select></label>
+          <label class="f" style="flex:1 1 130px" id="myExSiteL" hidden><span data-i="office"></span><select id="myExSite"></select></label>
           <label class="f"><span data-i="from"></span><input type="date" id="myExF" required></label>
           <label class="f"><span data-i="to"></span><input type="date" id="myExTo"></label>
         </div>
@@ -398,7 +419,17 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
       </form>
       <div class="list" id="myExList" style="margin-top:10px"></div>
     </div>
-    <div class="panel span2"><h2 data-i="avatar.title"></h2>
+    <div class="panel" id="bdPanel"><h2 data-i="bd.title"></h2>
+      <p class="muted small" style="margin:0 0 10px" data-i="bd.desc"></p>
+      <form id="bdForm" class="form">
+        <div class="row">
+          <label class="f" style="flex:1 1 90px"><span data-i="bd.day"></span><select id="bdD"></select></label>
+          <label class="f" style="flex:2 1 150px"><span data-i="bd.month"></span><select id="bdM"></select></label>
+        </div>
+        <div class="row"><button class="pri" data-i="bd.save"></button><button type="button" id="bdClear" data-i="bd.clear" hidden></button></div>
+      </form>
+    </div>
+    <div class="panel"><h2 data-i="avatar.title"></h2>
       <p class="muted small" style="margin:0 0 10px" data-i="avatar.desc"></p>
       <div class="avgrid" id="avGrid"></div>
     </div>
@@ -424,6 +455,7 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
     <div class="panel"><h2 data-i="coffee.title"></h2>
       <p class="muted small" style="margin:0 0 6px" data-i-html="coffee.desc"></p>
       <div class="muted small" id="coffeeNote"></div>
+      <div id="coffeeSpin"></div>
       <div class="list" id="coffeeList"></div>
     </div>
     <div class="panel"><h2 data-i="fixSomeone"></h2>
@@ -445,6 +477,7 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
         <div class="row">
           <label class="f" style="flex:1 1 140px"><span data-i="who"></span><select id="exM"></select></label>
           <label class="f" style="flex:1 1 140px"><span data-i="type"></span><select id="exT"></select></label>
+          <label class="f" style="flex:1 1 130px" id="exSiteL" hidden><span data-i="office"></span><select id="exSite"></select></label>
         </div>
         <div class="row">
           <label class="f"><span data-i="from"></span><input type="date" id="exF" required></label>
@@ -484,6 +517,17 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
         <div class="row" id="rDays"></div>
         <div class="muted small" data-i="rules.quizDays"></div>
         <div class="row" id="rQuizDays"></div>
+        <div class="geoBox">
+          <label class="row" style="gap:6px;min-height:36px"><input type="checkbox" id="rGeoOn" style="min-height:auto"><span data-i="rules.geoOn"></span></label>
+          <div class="row">
+            <label class="f" style="flex:1 1 150px"><span data-i="rules.geoHome"></span><select id="rGeoHome"></select></label>
+            <label class="f"><span data-i="rules.geoRadius"></span><input type="number" id="rGeoRadius" min="50" max="5000" step="10" style="width:110px"></label>
+          </div>
+          <div class="muted small" data-i="rules.offices"></div>
+          <div id="rOffices" class="offList"></div>
+          <div><button type="button" class="sm" id="rAddOffice" data-i="rules.addOffice"></button></div>
+          <div class="muted small" data-i="rules.geoHint"></div>
+        </div>
         <div class="muted small" id="rHint"></div>
         <div><button class="pri" data-i="rules.save">Save rules</button></div>
       </form>
@@ -537,8 +581,14 @@ function only(id){document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function fill(sel,opts){const v=sel.value;sel.replaceChildren(...opts.map(([val,txt])=>{const o=el("option",null,txt);o.value=val;return o}));if(opts.some(o=>o[0]===v))sel.value=v}
 const pick=a=>a[Math.random()*a.length|0];
-const TYPE_KEYS=["leave","sick","remote","trip","perm","holiday"];
+const TYPE_KEYS=["leave","sick","remote","trip","perm","holiday","office"];
 const typeName=k=>t("type."+k);
+const exLabel=x=>x.type==="office"?t("type.officeAt",{o:officeName(x.site)}):typeName(x.type);
+function siteSelect(typeSel,siteL,siteSel){
+  fill(siteSel,offices().map(o=>[o.id,o.name]));
+  siteL.hidden=typeSel.value!=="office";
+  typeSel.onchange=()=>{siteL.hidden=typeSel.value!=="office"};
+}
 const kName=k=>k==="future"?t("k.upcoming"):t("k."+k);
 
 /* ---------- language & theme ---------- */
@@ -739,7 +789,7 @@ async function run(btn,fn,errEl){
   catch(e){if(!e.auth){if(errEl){errEl.textContent=e.message;errEl.hidden=false}else toast(e.message)}}
   finally{S.busy=false;if(btn){btn.disabled=false;if(btn.textContent==="…")btn.textContent=label}}
 }
-function saveSnap(j){try{const c=Object.assign({},j);delete c.token;delete c.fivesNew;localStorage.setItem(SNAP,JSON.stringify(c))}catch(e){}}
+function saveSnap(j){try{const c=Object.assign({},j);delete c.token;delete c.fivesNew;delete c.wishesNew;localStorage.setItem(SNAP,JSON.stringify(c))}catch(e){}}
 function loadSnap(){try{return JSON.parse(localStorage.getItem(SNAP)||"null")}catch(e){return null}}
 function update(j){S.data=j;S.day=j.day;S.rep={};S._ia=null;saveSnap(j);render();notifyFives(j)}
 // Show the change on screen immediately and save it in the background.
@@ -751,6 +801,9 @@ function optimistic(mutate,action,data){
     .catch(e=>{if(e.auth)return;toast(e.message);api("state").then(j=>{if(seq===S.seq)update(j)}).catch(()=>{})});
 }
 function notifyFives(j){
+  const w=j.wishesNew||[];
+  if(w.length)setTimeout(()=>{const txt=t("wish.new",{l:namesOf(w)});
+    if(!$("v-today").hidden){Mascot.act("happy",txt,3200);confetti(Mascot.el());setTimeout(()=>confetti(Mascot.el()),700)}else toast(txt);chime("in")},(j.fivesNew||[]).length?3000:400);
   const ids=j.fivesNew||[];if(!ids.length)return;
   const names=[...new Set(ids.map(id=>firstName((j.members.find(m=>m.id===id)||{}).name||t("someone"))))];
   const txt=pick(lines("five")).replace("{n}",names.join(t("and")));
@@ -813,6 +866,11 @@ function lateAfter(){return toMin(st().start)+(+st().grace||0)}
 function officeDaysText(){return st().workdays.map(d=>wdName(d,"long")).join(t("and"))||t("noneSet")}
 function membersSorted(){return S.data.members.slice().sort((a,b)=>a.name.localeCompare(b.name))}
 function firstName(n){return String(n||"").split(" ")[0]}
+// birthdays in the next n days (not today), soonest first
+function upcomingBdays(today,n){
+  const out=[],d=parseD(today);
+  for(let i=1;i<=n;i++){d.setDate(d.getDate()+1);const ds=ymd(d);S.data.members.filter(p=>bdayOn(p,ds)).forEach(p=>out.push({p,date:ds,days:i}))}
+  return out}
 function bdayOn(p,ds){return !!(p&&p.birthday)&&p.birthday===ds.slice(5)}
 function inlineCode(node,text){node.dir="auto";String(text||"").split("`").forEach((part,i)=>node.append(i%2?el("code",null,part):document.createTextNode(part)))}
 
@@ -868,7 +926,8 @@ function quest(month){
     const a=mine.find(x=>x.date===ds);
     if(a){qn++;if(a.correct)qr++}else if(ds!==today&&!exOf(me,ds).some(k=>EXCUSED.includes(k)))qn++;
   }
-  return {ok:r.absent===0&&qr===qn,absent:r.absent,came:r.present,qr,qn};
+  const noOut=r.cells.filter(c=>c.work&&c.x&&c.x.in&&!c.x.out&&c.date<today).length; // forgot to check out
+  return {ok:r.absent===0&&noOut===0&&qr===qn,absent:r.absent,noOut,came:r.present,qr,qn};
 }
 
 /* ---------- routing ---------- */
@@ -883,6 +942,7 @@ function route(){
 }
 function render(){
   if(!S.data)return;
+  if($("v-today").hidden)geoStop();
   document.querySelectorAll(".ml").forEach(e=>e.textContent=monthYear(S.month));
   if(!$("v-today").hidden)renderToday();
   if(!$("v-history").hidden)renderHistory();
@@ -890,6 +950,77 @@ function render(){
   if(!$("v-team").hidden)renderTeam();
 }
 addEventListener("hashchange",route);
+
+/* ---------- office location rule ----------
+ * When the lead turns it on, "Check in" opens only inside the office circle.
+ * The phone is asked for its location while the Today screen is open and you haven't checked in.
+ * The location is compared on the phone and again on the server; it is never stored. */
+const G={st:"",pos:null,watch:null,timer:null};
+const GEO_SLACK=150; // same as the server: at most this much GPS inaccuracy is forgiven
+function offices(){const g=S.data&&st().geo;return g&&g.offices||[]}
+function officeById(id){return offices().find(o=>o.id===id)}
+function officeName(id){const o=officeById(id);return o?o.name:"?"}
+// Where someone is expected on a day: a "work from another office" entry, otherwise the main office
+function officeExFor(id,date){return S.data.exceptions.filter(e=>e.type==="office"&&e.memberId===id&&e.from<=date&&date<=(e.to||e.from)).pop()}
+function myOffice(id,date){const x=officeExFor(id,date);return (x&&officeById(x.site))||officeById(st().geo.home)}
+function geoRule(){const g=S.data&&st().geo;return g&&g.on&&officeById(g.home)?g:null}
+function distM(a1,o1,a2,o2){const r=Math.PI/180,x=Math.sin((a2-a1)*r/2)**2+Math.cos(a1*r)*Math.cos(a2*r)*Math.sin((o2-o1)*r/2)**2;return 2*6371000*Math.asin(Math.min(1,Math.sqrt(x)))}
+function fmtDist(m){return m<1000?t("geo.m",{n:Math.round(m/10)*10}):t("geo.km",{n:(m/1000).toFixed(m<10000?1:0)})}
+function geoEval(){
+  const g=geoRule();if(!g||!G.pos)return;
+  const o=myOffice(S.data.me.id,S.data.today),slack=Math.min(G.pos.acc,GEO_SLACK),inside=f=>distM(G.pos.lat,G.pos.lng,f.lat,f.lng)-slack<=g.radius;
+  G.office=o;G.dist=distM(G.pos.lat,G.pos.lng,o.lat,o.lng);G.other=null;
+  if(inside(o)){G.st="ok";return}
+  G.other=offices().find(f=>f.id!==o.id&&inside(f))||null; // standing in one of the other offices?
+  G.st=G.other?"other":"far";
+}
+function geoSupported(){return window.isSecureContext&&"geolocation" in navigator}
+function geoStart(byTap){
+  if(!geoSupported()){G.st="insecure";paintGeo();return}
+  if(G.watch!=null)return;
+  G.st="wait";paintGeo();
+  G.watch=navigator.geolocation.watchPosition(p=>{
+    G.pos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy||0,at:Date.now()};
+    const was=G.st;geoEval();const o=lsGet();if(!o.geo){o.geo=1;lsSet(o)}
+    if(was!==G.st&&G.st==="ok"&&(was==="far"||byTap))Mascot.act("happy",t("geo.arrived"),1800);
+    paintGeo();
+  },e=>{if(e.code===1){G.st="denied";geoStop();const o=lsGet();delete o.geo;lsSet(o)}else if(!G.pos)G.st="unavail";paintGeo()},
+  {enableHighAccuracy:true,maximumAge:15000,timeout:20000});
+}
+function geoStop(){if(G.watch!=null){navigator.geolocation.clearWatch(G.watch);G.watch=null}}
+// Decide how the check-in button looks while the rule is on
+function geoGate(btn){
+  if(G.watch==null&&G.st!=="denied"&&G.st!=="insecure"){
+    if(lsGet().geo)geoStart(false); // allowed before: start right away
+    else if(navigator.permissions&&navigator.permissions.query){
+      if(!G.st){G.st="ask";navigator.permissions.query({name:"geolocation"}).then(p=>{if(p.state==="granted")geoStart(false);else if(p.state==="denied"){G.st="denied";paintGeo()}}).catch(()=>{})}
+    }else if(!G.st)G.st="ask";
+  }
+  if(G.pos)geoEval(); // the expected office may have changed (e.g. a "work from Dallah" entry was just added)
+  paintGeo(btn);
+}
+function paintGeo(btn){
+  btn=btn||$("punch");const note=$("geoNote"),x=S.data&&rec(S.data.me.id,S.data.today)||{};
+  if(!geoRule()||x.in){note.hidden=true;return}
+  const k=G.st||"ask";note.hidden=false;note.className="geoNote small"+(k==="ok"?" ok":"");
+  const o=G.office||myOffice(S.data.me.id,S.data.today)||{};
+  $("geoTxt").textContent=t("geo.note."+k,{d:G.dist!=null?fmtDist(G.dist):"",o:o.name||"",x:G.other?G.other.name:""});
+  $("geoRetry").hidden=!(k==="denied"||k==="unavail");
+  $("geoOther").hidden=k!=="other";if(k==="other")$("geoOther").textContent=t("geo.addOther",{x:G.other.name});
+  btn.textContent=k==="ok"?t("checkIn"):k==="ask"?t("geo.share"):k==="wait"?t("geo.finding"):t("geo.locked");
+  btn.disabled=!(k==="ok"||k==="ask");
+}
+$("geoRetry").onclick=()=>{geoStop();G.st="";G.pos=null;geoStart(true)};
+// One tap: "I'm working from this office today"
+$("geoOther").onclick=()=>{const o=G.other,today=S.data.today;if(!o)return;
+  run($("geoOther"),async()=>{update(await api("addException",{type:"office",site:o.id,from:today,to:today,note:""}));toast(t("geo.otherAdded",{x:o.name}))})};
+// A fresh location for saving today's arrival by hand (only needed when the rule is on)
+function geoFor(date){
+  if(!geoRule()||date!==S.data.today||!geoSupported())return Promise.resolve(null);
+  if(G.pos&&Date.now()-G.pos.at<60000)return Promise.resolve({lat:G.pos.lat,lng:G.pos.lng,acc:G.pos.acc});
+  return new Promise(res=>navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy||0}),()=>res(null),{enableHighAccuracy:true,maximumAge:30000,timeout:15000}));
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)geoStop();else if(S.data&&!$("v-today").hidden)paintPunch()});
 
 /* ---------- today ---------- */
 function tick(){$("now").textContent=hm(new Date())}
@@ -919,29 +1050,43 @@ function renderToday(){
   // birthdays, Eid, Ramadan iftar countdown
   const fest=[],others=d.members.filter(p=>bdayOn(p,today)&&p.id!==me.id);
   if(myBday)fest.push(t("fest.bdayMe"));
-  if(others.length)fest.push(t("fest.bday",{n:others.map(p=>firstName(p.name)).join(t("and"))}));
+  paintWishes(d,today,me,myBday,others);
+  const soon=upcomingBdays(today,7).filter(u=>u.p.id!==me.id);
+  if(soon.length)fest.push(t("fest.soon",{l:soon.map(u=>firstName(u.p.name)+" ("+(u.days===1?t("bd.tomorrow"):dayName(u.date))+")").join(t("and"))}));
+  $("bdAsk").hidden=!!meM.birthday||!!lsGet().bdAskDone;
   if(ssn.note)fest.push(t(ssn.note));
   if(ssn.key==="ramadan"){const tm=iftarCairo(today),mins=Math.round((tm-Date.now())/60000);
     fest.push(mins>0?t("fest.iftar",{h:Math.floor(mins/60),m:mins%60,t:cairoHM(tm)}):t("fest.afterIftar"))}
   $("festNote").hidden=!fest.length;$("festNote").textContent=fest.join("  ·  ");
 
+  paintPunch();renderTodayRest(d,today,me,x,myBday,ssn,off);
+}
+function paintPunch(){
+  const d=S.data,today=d.today,me=d.me,x=rec(me.id,today)||{};
+  const meM=d.members.find(p=>p.id===me.id)||{},myBday=bdayOn(meM,today);
   const btn=$("punch"),s=dayStatus(me.id,today);let kind;
   $("myDot").className="dot "+(x.in&&!x.out?"in":s.dot);
   if(!x.in){$("myStatus").textContent=t("status.notIn");btn.textContent=t("checkIn");btn.className="pri big";kind="in"}
   else if(!x.out){$("myStatus").textContent=t("status.inAt",{t:x.in});btn.textContent=t("checkOut");btn.className="pri big";kind="out"}
   else{$("myStatus").textContent=t("status.done",{a:x.in,b:x.out,h:fmt(toMin(x.out)-toMin(x.in))});btn.textContent=t("updateOut");btn.className="big";kind="out"}
+  btn.disabled=false;
+  const gate=kind==="in"&&geoRule();
+  if(gate)geoGate(btn);else{geoStop();$("geoNote").hidden=true}
   btn.onclick=()=>{
+    if(gate&&G.st!=="ok"){if(G.st==="ask")geoStart(true);return}
     if(Date.now()-S.punchAt<1500)return; // ignore an accidental double tap
     S.punchAt=Date.now();const now=hm(new Date());
     optimistic(dd=>{const r=dd.att.find(a=>a.memberId===me.id&&a.date===today);
-      if(kind==="in"){if(r)r.in=now;else dd.att.push({date:today,memberId:me.id,in:now,out:"",mood:""})}else if(r)r.out=now},"punch",{kind});
+      if(kind==="in"){if(r)r.in=now;else dd.att.push({date:today,memberId:me.id,in:now,out:"",mood:""})}else if(r)r.out=now},"punch",gate&&G.pos?{kind,geo:{lat:G.pos.lat,lng:G.pos.lng,acc:G.pos.acc}}:{kind});
+    if(kind==="in")geoStop();
     if(kind==="in"){
       const late=dayStatus(me.id,today).late;
       Mascot.act("happy",myBday?pick(lines("birthday")).replace("{n}",firstName(me.name)):pick(lines(!isOfficeDay(today)?"bonus":late?"late":"in")));
       confetti(Mascot.el());if(myBday)setTimeout(()=>confetti(Mascot.el()),600);chime("in");
     }else{Mascot.act("wave",pick(lines("out")),2800);chime("out")}
     toast(t(kind==="in"?"toast.in":"toast.out",{t:now}))};
-
+}
+function renderTodayRest(d,today,me,x,myBday,ssn,off){
   // streak + coffee quest
   const perks=[],sk=streak(me.id);
   if(sk>0)perks.push(tn("perk.streak",sk));
@@ -977,6 +1122,7 @@ function renderToday(){
     if(x2&&x2.in&&x2.in===first)nm.append(el("div","sub",t("earlyBird")));
     const tx=el("div","tx",s.text);
     if(s.late&&isLead())tx.append(el("span","tag late",t("lateTag")));
+    const ox=officeExFor(p.id,day);if(ox)tx.append(el("span","tag","🏢 "+officeName(ox.site)));
     r.append(el("span","dot "+s.dot),el("span","av",p.avatar||"👤"),nm,tx);
     if(day===today&&p.id!==me.id&&x2&&x2.in){
       const done=given.includes(p.id),fb=el("button","sm five",done?"🙌":"👋");fb.type="button";fb.disabled=done;
@@ -1080,7 +1226,7 @@ $("manualCancel").onclick=()=>{$("manualForm").hidden=true;$("manualTgl").hidden
 $("manualForm").onsubmit=e=>{e.preventDefault();
   run(e.target.querySelector(".pri"),async()=>{
     const tin=$("mIn").value,tout=$("mOut").value;
-    update(await api("saveDay",{date:S.data.today,in:tin,out:tout}));
+    update(await api("saveDay",{date:S.data.today,in:tin,out:tout,geo:await geoFor(S.data.today)}));
     $("manualForm").hidden=true;$("manualTgl").hidden=false;
     Mascot.act("happy",pick(lines("manual")).replace("{t}",tout||tin||"—"));toast(t("timesSaved"))})};
 function stepDay(k){
@@ -1111,6 +1257,7 @@ function renderHistory(){
   if(!isLead()){const q=quest(S.month);tl.push([t("tile.quest"),q.ok?"✓":"✗",t("tile.questSub",{a:q.came,b:q.came+q.absent,c:q.qr,d:q.qn})])}
   $("hTiles").innerHTML=tilesHTML(tl);
   $("wrapLbl").textContent=t("wrap.lbl",{m:monthName(S.month)});
+  paintBday();
   const cur=(S.data.members.find(p=>p.id===me.id)||{}).avatar||"";
   $("avGrid").replaceChildren(...AVATARS.map(a=>{
     const b=el("button",a===cur?"on":"",a);b.type="button";b.setAttribute("aria-pressed",a===cur);b.setAttribute("aria-label",a);
@@ -1136,7 +1283,8 @@ function renderHistory(){
 }
 function exRange(x){return x.to&&x.to!==x.from?dayName(x.from)+(LANG==="ar"?" ← ":" → ")+dayName(x.to):dayName(x.from)}
 function renderMyEx(){
-  fill($("myExT"),[["leave",typeName("leave")],["perm",t("permSelf")],["sick",typeName("sick")],["remote",typeName("remote")]]);
+  fill($("myExT"),[["leave",typeName("leave")],["perm",t("permSelf")],["sick",typeName("sick")],["remote",typeName("remote")],["office",typeName("office")]]);
+  siteSelect($("myExT"),$("myExSiteL"),$("myExSite"));
   if(!$("myExF").value)$("myExF").value=S.data.today;
   const me=S.data.me.id,first=S.month+"-01",last=S.month+"-31",today=S.data.today;
   const items=S.data.exceptions.filter(x=>x.memberId===me&&(((x.to||x.from)>=first&&x.from<=last)||(x.to||x.from)>=today)).sort((a,b)=>a.from.localeCompare(b.from));
@@ -1144,7 +1292,7 @@ function renderMyEx(){
   if(!items.length)box.append(el("p","muted small",t("nothingUpcoming")));
   for(const x of items){
     const r=el("div","r"),nm=el("div","nm"),sub=el("div","sub",exRange(x)+(x.note?" · "+x.note:""));sub.dir="auto";
-    nm.append(el("b",null,typeName(x.type)),sub);
+    nm.append(el("b",null,exLabel(x)),sub);
     r.append(nm,confirmBtn(t("del"),t("delSure"),async()=>{update(await api("deleteException",{id:x.id}));toast(t("deleted"))}));box.append(r);
   }
 }
@@ -1152,12 +1300,12 @@ $("myExF").onchange=()=>{if(!$("myExTo").value||$("myExTo").value<$("myExF").val
 $("myExForm").onsubmit=e=>{e.preventDefault();
   run(e.target.querySelector(".pri"),async()=>{
     const from=$("myExF").value;
-    update(await api("addException",{type:$("myExT").value,from,to:$("myExTo").value||from,note:$("myExN").value}));
+    update(await api("addException",{type:$("myExT").value,site:$("myExSite").value,from,to:$("myExTo").value||from,note:$("myExN").value}));
     $("myExN").value="";$("myExTo").value="";Mascot.act("happy",t("leave.say"),1500);toast(t("added"))})};
 function hPrefill(){const x=rec(S.data.me.id,$("hD").value)||{};$("hI").value=x.in||"";$("hO").value=x.out||""}
 $("hD").onchange=hPrefill;
 $("hForm").onsubmit=e=>{e.preventDefault();
-  run(e.target.querySelector(".pri"),async()=>{update(await api("saveDay",{date:$("hD").value,in:$("hI").value,out:$("hO").value}));toast(t("saved"))})};
+  run(e.target.querySelector(".pri"),async()=>{update(await api("saveDay",{date:$("hD").value,in:$("hI").value,out:$("hO").value,geo:await geoFor($("hD").value)}));toast(t("saved"))})};
 
 /* ---------- month report (Wrapped + coffee) ---------- */
 function loadRep(m){
@@ -1181,7 +1329,7 @@ async function openWrapped(month){
     {bg:"#1d7f47",e:"🎉",big:tm.fullHouseDays,t:tn("w.full.t",tm.fullHouseDays),s:t("w.full.s",{n:tm.goHomeDays})},
     tm.birthdays.length&&{bg:"#c94a64",e:"🎂",t:t("w.bday.t"),s:tm.birthdays.join(" · ")},
     !isLead()&&{bg:"#6b4423",e:"☕",t:me.champion?t(rep.done?"w.coffee.champ":"w.coffee.track"):t("w.coffee.t"),party:me.champion&&rep.done,
-      s:me.champion?(rep.done?(me.given?t("w.coffee.enjoy"):t("w.coffee.ask",{n:lead?firstName(lead.name):t("w.coffee.yourLead")})):t("w.coffee.keep")):(me.missed?t("w.coffee.missed",{n:me.missed}):t("w.coffee.howto"))},
+      s:me.champion?(rep.done?(me.given?t("w.coffee.enjoy"):tm.coffeeGiven?t("w.coffee.lost"):tm.champions>1?t("w.coffee.wheel",{c:tm.champions,n:lead?firstName(lead.name):t("w.coffee.yourLead")}):t("w.coffee.ask",{n:lead?firstName(lead.name):t("w.coffee.yourLead")})):t("w.coffee.keep")):(me.missed?t("w.coffee.missed",{n:me.missed}):me.noOut?tn("w.coffee.noOut",me.noOut):t("w.coffee.howto"))},
     isLead()&&tm.champions&&{bg:"#6b4423",e:"☕",big:tm.champions,t:tn("w.champs.t",tm.champions),s:t("w.champs.s")},
     {bg:"#0b6e78",t:t("w.end.t"),s:t("w.end.s"),clocky:"wave",party:true}
   ].filter(Boolean);
@@ -1213,18 +1361,62 @@ function renderCoffee(){
   }
   $("coffeeNote").textContent=rep.done?t("coffee.final",{m:monthName(m)}):t("coffee.progress");
   box.replaceChildren();
-  const list=rep.coffee.slice().sort((a,b)=>(b.champion-a.champion)||a.name.localeCompare(b.name));
+  const list=rep.coffee.slice().sort((a,b)=>(b.given-a.given)||(b.champion-a.champion)||a.name.localeCompare(b.name));
+  const champs=list.filter(p=>p.champion),winner=champs.find(p=>p.given),sp=$("coffeeSpin");sp.replaceChildren();
+  if(champs.length>1){
+    const wrap=el("div","spinBox");
+    if(winner)wrap.append(el("span",null,t("spin.winner",{n:winner.name})));
+    else{const b=el("button","pri",t("spin.open",{n:champs.length}));b.type="button";b.onclick=()=>spinWheel(champs,m);
+      wrap.append(b,el("span","muted small",t(rep.done?"spin.hint":"spin.hintEarly")))}
+    sp.append(wrap);
+  }
   for(const p of list){
     const r=el("div","r"),nm=el("div","nm"),b0=el("b",null,p.name+(p.champion?" ☕":""));b0.dir="auto";
-    nm.append(b0,el("div","sub",t("coffee.row",{a:p.came,b:p.came+p.missed,c:p.quizRight,d:p.quizNeeded})+(p.champion?t("coffee.champ"):p.missed?tn("coffee.missed",p.missed):t("coffee.quizNot"))));
+    nm.append(b0,el("div","sub",t("coffee.row",{a:p.came,b:p.came+p.missed,c:p.quizRight,d:p.quizNeeded})+(p.champion?t("coffee.champ"):p.missed?tn("coffee.missed",p.missed):p.noOut?tn("coffee.noOut",p.noOut):t("coffee.quizNot"))));
     r.append(nm);
-    if(p.champion){
+    if(p.champion&&(champs.length<2||p.given)){ // with several champions the wheel picks the one
       const b=el("button","sm"+(p.given?"":" pri"),t(p.given?"coffee.given":"coffee.mark"));b.type="button";
       b.onclick=()=>run(b,async()=>{const j=await api("giftCoffee",{memberId:p.id,month:m,given:!p.given});S.rep[m]=j.report;renderCoffee();toast(p.given?t("coffee.undone"):t("coffee.for",{n:firstName(p.name)}))});
       r.append(b);
     }
     box.append(r);
   }
+}
+
+/* ---------- the coffee wheel (several champions, one coffee) ---------- */
+function spinWheel(champs,month){
+  const n=champs.length,seg=360/n,reduce=matchMedia("(prefers-reduced-motion: reduce)").matches,secs=reduce?1:5;
+  const cols=["#0e93a0","#e08a00","#d9534f","#7c5cd6","#14966b","#2f74d0","#c94a8c","#6f9a1d"];
+  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","-100 -100 200 200");svg.classList.add("wheel");
+  const at=a=>[Math.sin(a*Math.PI/180)*96,-Math.cos(a*Math.PI/180)*96];
+  champs.forEach((p,i)=>{
+    const a0=i*seg,[x0,y0]=at(a0),[x1,y1]=at(a0+seg),path=document.createElementNS(ns,"path");
+    path.setAttribute("d",`M0 0L${x0} ${y0}A96 96 0 ${seg>180?1:0} 1 ${x1} ${y1}Z`);path.setAttribute("fill",cols[i%cols.length]);
+    path.setAttribute("stroke","#fff");path.setAttribute("stroke-width","1.5");svg.append(path);
+    const tx=document.createElementNS(ns,"text");tx.setAttribute("transform",`rotate(${a0+seg/2-90}) translate(58 4)`);
+    tx.setAttribute("text-anchor","middle");tx.setAttribute("fill","#fff");tx.setAttribute("font-size",n>6?"9":"12");tx.setAttribute("font-weight","700");
+    tx.textContent=firstName(p.name).slice(0,11);svg.append(tx);
+  });
+  const hub=document.createElementNS(ns,"circle");hub.setAttribute("r","14");hub.setAttribute("fill","#fff");svg.append(hub);
+  const cup=document.createElementNS(ns,"text");cup.setAttribute("text-anchor","middle");cup.setAttribute("y","5");cup.setAttribute("font-size","14");cup.textContent="☕";svg.append(cup);
+  const ov=el("div","wheelWrap"),box=el("div","panel wheelBox"),stage=el("div","wheelStage"),res=el("div","wheelRes",t("spin.ready",{n}));
+  ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-label",t("spin.title"));res.setAttribute("aria-live","polite");
+  stage.append(el("div","wheelPtr","▼"),svg);
+  const go=el("button","pri big",t("spin.go")),close=el("button",null,t("spin.close"));go.type=close.type="button";
+  const acts=el("div","row");acts.style.justifyContent="center";acts.append(go,close);
+  box.append(el("h2",null,t("spin.title")),stage,res,acts);ov.append(box);document.body.append(ov);go.focus();
+  close.onclick=()=>ov.remove();
+  go.onclick=()=>{
+    go.disabled=close.disabled=true;
+    const i=crypto.getRandomValues(new Uint32Array(1))[0]%n,jitter=(Math.random()-.5)*seg*.6;
+    svg.style.transition=`transform ${secs}s cubic-bezier(.12,.7,.1,1)`;svg.style.transform=`rotate(${360*7-(i*seg+seg/2)+jitter}deg)`;
+    chime("out");
+    setTimeout(()=>{
+      const w=champs[i];res.textContent=t("spin.won",{n:w.name});confetti(null);chime("in");
+      go.disabled=close.disabled=false;go.textContent=t("spin.give",{n:firstName(w.name)});
+      go.onclick=()=>run(go,async()=>{const j=await api("giftCoffee",{memberId:w.id,month,given:true});S.rep[month]=j.report;ov.remove();renderCoffee();toast(t("coffee.for",{n:firstName(w.name)}))});
+    },secs*1000+150);
+  };
 }
 
 /* ---------- lead: dashboard ---------- */
@@ -1265,6 +1457,7 @@ function renderDash(){
   fill($("fxM"),list.map(p=>[p.id,p.name]));
   fill($("exM"),[["all",t("everyone")],...list.map(p=>[p.id,p.name])]);
   fill($("exT"),TYPE_KEYS.map(k=>[k,typeName(k)]));
+  siteSelect($("exT"),$("exSiteL"),$("exSite"));
   $("fxD").max=S.data.today;
   if(!$("fxD").value){$("fxD").value=S.data.today;fxPrefill()}
   if(!$("exF").value)$("exF").value=S.data.today;
@@ -1273,7 +1466,7 @@ function renderDash(){
   const items=S.data.exceptions.filter(e=>e.from<=last&&(e.to||e.from)>=first).sort((a,b)=>a.from.localeCompare(b.from));
   if(!items.length)box.append(el("p","muted small",t("nothingMonth")));
   for(const x of items){
-    const r=el("div","r"),nm=el("div","nm"),sub=el("div","sub",`${typeName(x.type)} · ${exRange(x)}${x.note?" · "+x.note:""}${x.addedBy&&x.addedBy!==S.data.me.id&&names[x.addedBy]?t("addedBy",{n:names[x.addedBy]}):""}`);sub.dir="auto";
+    const r=el("div","r"),nm=el("div","nm"),sub=el("div","sub",`${exLabel(x)} · ${exRange(x)}${x.note?" · "+x.note:""}${x.addedBy&&x.addedBy!==S.data.me.id&&names[x.addedBy]?t("addedBy",{n:names[x.addedBy]}):""}`);sub.dir="auto";
     nm.append(el("b",null,x.memberId==="all"?t("everyone"):(names[x.memberId]||t("removedMember"))),sub);
     r.append(nm,confirmBtn(t("del"),t("delSure"),async()=>{update(await api("deleteException",{id:x.id}));toast(t("deleted"))}));box.append(r);
   }
@@ -1287,7 +1480,7 @@ $("exF").onchange=()=>{if(!$("exTo").value||$("exTo").value<$("exF").value)$("ex
 $("exForm").onsubmit=e=>{e.preventDefault();
   run(e.target.querySelector(".pri"),async()=>{
     const from=$("exF").value;
-    update(await api("addException",{memberId:$("exM").value,type:$("exT").value,from,to:$("exTo").value||from,note:$("exN").value}));
+    update(await api("addException",{memberId:$("exM").value,type:$("exT").value,site:$("exSite").value,from,to:$("exTo").value||from,note:$("exN").value}));
     $("exN").value="";$("exTo").value="";S.month=from.slice(0,7);render();toast(t("added"))})};
 $("export").onclick=()=>{
   if(!S.last)return;
@@ -1336,6 +1529,9 @@ function renderTeam(){
   const s=st();$("rStart").value=s.start;$("rEnd").value=s.end;$("rGrace").value=s.grace;$("rSince").value=s.since||"";
   dayChecks($("rDays"),"wd",s.workdays);
   dayChecks($("rQuizDays"),"qd",s.quizDays);
+  const g=s.geo||{},gk=JSON.stringify(g)+LANG;
+  if($("rOffices").dataset.k!==gk){$("rOffices").dataset.k=gk;$("rGeoOn").checked=!!g.on;$("rGeoRadius").value=g.radius||500;
+    $("rOffices").replaceChildren(...(g.offices||[]).map(officeRow));fillHome();$("rGeoHome").value=g.home}
   $("rHint").textContent=t("rules.hint",{l:fmt(lateAfter()),e:s.end,q:s.quizDays.map(d=>wdName(d)).join(t("and"))||t("rules.off")});
 }
 function resetMemberForm(){editing=null;$("mForm").reset();$("mTitle").textContent=t("addMember");$("mSave").textContent=t("addMemberBtn");$("mCancel").hidden=true}
@@ -1345,11 +1541,88 @@ $("mForm").onsubmit=e=>{e.preventDefault();
     const wasEdit=!!editing;
     update(await api("saveMember",{id:editing||"",name:$("mName").value,phone:$("mPhone").value,role:$("mRole").value,birthday:$("mBday").value}));
     resetMemberForm();toast(wasEdit?t("saved"):t("memberAdded"))})};
+// Accepts "30.0444, 31.2357", 30°04'57.7"N 31°01'21.9"E, or a Google Maps link (!3d…!4d… pin, @lat,lng, q=lat,lng)
+function parsePlace(v){v=String(v||"");let lat,lng;
+  const dms=v.match(/(\d{1,3})°\s*(\d{1,2})['′]\s*([\d.]+)["″]?\s*([NS])[\s,]+(\d{1,3})°\s*(\d{1,2})['′]\s*([\d.]+)["″]?\s*([EW])/i);
+  if(dms){lat=(+dms[1]+dms[2]/60+dms[3]/3600)*(/s/i.test(dms[4])?-1:1);lng=(+dms[5]+dms[6]/60+dms[7]/3600)*(/w/i.test(dms[8])?-1:1);
+    lat=Math.round(lat*1e6)/1e6;lng=Math.round(lng*1e6)/1e6}
+  else{const m=v.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/)||v.match(/(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);if(!m)return null;lat=+m[1];lng=+m[2]}
+  return Math.abs(lat)<=90&&Math.abs(lng)<=180?{lat,lng}:null}
+function officeRow(o){
+  const r=el("div","offRow");r.dataset.id=o.id||("o"+Math.random().toString(36).slice(2,10));
+  const nm=el("input","oName");nm.value=o.name||"";nm.maxLength=30;nm.placeholder=t("rules.officeName");nm.setAttribute("aria-label",t("rules.officeName"));
+  const pl=el("input","oPlace");pl.autocomplete="off";pl.value=o.lat!=null?o.lat+", "+o.lng:"";pl.placeholder="30.0444, 31.2357";pl.setAttribute("aria-label",t("rules.geoPlace"));
+  const here=el("button","sm",t("rules.geoHere"));here.type="button";
+  const map=el("a","small",t("rules.geoMap"));map.target="_blank";map.rel="noopener";
+  const del=el("button","sm","✕");del.type="button";del.setAttribute("aria-label",t("rules.removeOffice"));
+  const link=()=>{const p=parsePlace(pl.value);map.hidden=!p;if(p)map.href="https://www.google.com/maps?q="+p.lat+","+p.lng};
+  pl.oninput=link;link();nm.oninput=fillHome;
+  here.onclick=()=>{
+    if(!geoSupported()){toast(t("geo.note.insecure"));return}
+    here.disabled=true;here.textContent=t("geo.finding");
+    navigator.geolocation.getCurrentPosition(p=>{here.disabled=false;here.textContent=t("rules.geoHere");
+      pl.value=p.coords.latitude.toFixed(6)+", "+p.coords.longitude.toFixed(6);link();toast(t("rules.geoGot",{a:Math.round(p.coords.accuracy||0)}))},
+    e=>{here.disabled=false;here.textContent=t("rules.geoHere");toast(t(e.code===1?"geo.note.denied":"geo.note.unavail"))},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  };
+  del.onclick=()=>{if($("rOffices").children.length>1){r.remove();fillHome()}};
+  const top=el("div","row nowrap");top.append(nm,del);
+  const bot=el("div","row");bot.append(here,map);
+  r.append(top,pl,bot);return r;
+}
+function fillHome(){fill($("rGeoHome"),[...$("rOffices").children].map(r=>[r.dataset.id,r.querySelector(".oName").value.trim()||"…"]))}
+$("rAddOffice").onclick=()=>{const r=officeRow({});$("rOffices").append(r);fillHome();r.querySelector(".oName").focus()};
 $("rulesForm").onsubmit=e=>{e.preventDefault();
+  const offs=[];
+  for(const r of $("rOffices").children){
+    const name=r.querySelector(".oName").value.trim(),p=parsePlace(r.querySelector(".oPlace").value);
+    if(!name){toast(t("err.officeName"));r.querySelector(".oName").focus();return}
+    if(!p){toast(t("rules.geoBadPlace",{o:name}));r.querySelector(".oPlace").focus();return}
+    offs.push({id:r.dataset.id,name,lat:p.lat,lng:p.lng});
+  }
   run(e.target.querySelector(".pri"),async()=>{
     update(await api("saveSettings",{start:$("rStart").value,end:$("rEnd").value,grace:$("rGrace").value,since:$("rSince").value,
+      geo:{on:$("rGeoOn").checked,radius:$("rGeoRadius").value||500,home:$("rGeoHome").value,offices:offs},
       quizDays:[0,1,2,3,4,5,6].filter(i=>$("qd"+i).checked),workdays:[0,1,2,3,4,5,6].filter(i=>$("wd"+i).checked)}));
     toast(t("rules.saved"))})};
+
+/* ---------- birthday wishes ---------- */
+function namesOf(ids){return [...new Set(ids)].map(id=>firstName((S.data.members.find(m=>m.id===id)||{}).name||t("someone"))).join(t("and"))}
+function paintWishes(d,today,me,myBday,others){
+  const box=$("wishBox"),given=d.wishesGiven||[],got=d.wishesIn||[];box.replaceChildren();
+  for(const p of others){
+    const done=given.includes(p.id),r=el("div","row between nowrap"),b=el("button","sm"+(done?"":" pri"),t(done?"wish.sent":"wish.send"));
+    r.append(el("span",null,t("wish.today",{n:firstName(p.name)})));b.type="button";b.disabled=done;
+    b.onclick=()=>{optimistic(dd=>{(dd.wishesGiven=dd.wishesGiven||[]).push(p.id)},"wishBday",{to:p.id});
+      Mascot.act("happy",t("wish.say",{n:firstName(p.name)}),1800);confetti(Mascot.el());chime("in")};
+    r.append(b);box.append(r);
+  }
+  if(myBday&&got.length)box.append(el("div",null,tn("wish.got",got.length,{l:namesOf(got)})));
+  box.hidden=!box.children.length;
+}
+
+/* ---------- your birthday ---------- */
+function paintBday(){
+  const b=(S.data.members.find(p=>p.id===S.data.me.id)||{}).birthday||"",k=b+LANG;
+  if($("bdForm").dataset.k===k)return;$("bdForm").dataset.k=k;
+  const fM=new Intl.DateTimeFormat(LOC(),{month:"long"});
+  $("bdD").replaceChildren(el("option",null,"—"),...Array.from({length:31},(_,i)=>{const o=el("option",null,String(i+1));o.value=pad(i+1);return o}));
+  $("bdM").replaceChildren(el("option",null,"—"),...Array.from({length:12},(_,i)=>{const o=el("option",null,fM.format(new Date(2000,i,15)));o.value=pad(i+1);return o}));
+  $("bdD").options[0].value="";$("bdM").options[0].value="";
+  $("bdD").value=b?b.slice(3):"";$("bdM").value=b?b.slice(0,2):"";$("bdClear").hidden=!b;
+}
+function saveBday(v){
+  optimistic(dd=>{const m=dd.members.find(z=>z.id===dd.me.id);if(m)m.birthday=v},"setBirthday",{birthday:v});
+  $("bdForm").dataset.k="";
+}
+$("bdForm").onsubmit=e=>{e.preventDefault();
+  const d=$("bdD").value,m=$("bdM").value;
+  if(!d||!m){toast(t("bd.pick"));return}
+  if(+d>new Date(2024,+m,0).getDate()){toast(t("bd.pick"));return} // 2024 is a leap year, so 29 Feb is fine
+  saveBday(m+"-"+d);Mascot.act("happy",t("bd.saved"),1600);toast(t("bd.saved"));
+  const o=lsGet();o.bdAskDone=1;lsSet(o)};
+$("bdClear").onclick=()=>{saveBday("");toast(t("bd.cleared"))};
+$("bdAskX").onclick=()=>{const o=lsGet();o.bdAskDone=1;lsSet(o);$("bdAsk").hidden=true};
+$("bdAskGo").onclick=()=>setTimeout(()=>$("bdPanel").scrollIntoView({behavior:"smooth",block:"center"}),250);
 
 /* ---------- boot ---------- */
 applyStatic();

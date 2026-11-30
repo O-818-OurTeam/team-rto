@@ -9,10 +9,22 @@ const TZ = "Africa/Cairo";
 const SESSION_DAYS = 30;     // a phone stays signed in this long
 const MAX_FAILS = 5;         // wrong PINs before a lockout
 const LOCK_MINUTES = 15;
-const DEFAULT_SETTINGS = { start: "10:30", end: "17:00", grace: "15", workdays: "1,3", quizDays: "3" }; // office Mon + Wed, tech question on Wed
-const EX_TYPES = ["leave", "sick", "remote", "trip", "perm", "holiday"];
-const EX_SELF = ["leave", "perm", "sick", "remote"]; // what members may add for themselves
+// The team's offices. VHUB-2 is the usual one; the others are used with a "work from another office" entry.
+// VHUB-1 starts on VHUB-2's pin (same area); the lead can set its exact spot in Team -> Office rules.
+const DEFAULT_OFFICES = [
+  { id: "vhub2", name: "VHUB-2", lat: 30.082683, lng: 31.022748 },
+  { id: "vhub1", name: "VHUB-1", lat: 30.082683, lng: 31.022748 },
+  { id: "dallah", name: "Dallah", lat: 29.96197, lng: 31.247199 },
+  { id: "zayyan", name: "Zayyan", lat: 31.211449, lng: 29.938866 }
+];
+const DEFAULTS_VERSION = "2"; // bump when the defaults below change, so existing sheets pick them up once
+const DEFAULT_SETTINGS = { start: "10:30", end: "17:00", grace: "30", workdays: "1,3", quizDays: "1,3", // office + tech question on Mon & Wed
+  geoOn: "1", geoRadius: "500", geoHome: "vhub2", offices: JSON.stringify(DEFAULT_OFFICES) };
+const EX_TYPES = ["leave", "sick", "remote", "trip", "perm", "holiday", "office"];
+const EX_SELF = ["leave", "perm", "sick", "remote", "office"]; // what members may add for themselves
 const EXCUSED = ["leave", "sick", "remote", "trip", "holiday"]; // a missed office day with one of these isn't "absent"
+const GEO_RADIUS = 500;      // default office circle, metres
+const GEO_MAX_SLACK = 150;   // at most this much GPS inaccuracy is forgiven
 const MOODS = ["coffee", "rocket", "zombie", "traffic"];
 const AVATARS = ["🦊", "🐼", "🦁", "🐯", "🐸", "🐵", "🐧", "🦉", "🐙", "🦄", "🐝", "🐢", "🐳", "🦖", "🐱", "🐶", "🤖", "👾", "🧙", "🥷", "🦸", "🧑‍💻", "🍉", "🌵"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -20,10 +32,10 @@ const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 const TABLES = {
   Members: ["id", "name", "phone", "role", "pinHash", "salt", "fails", "lockUntil", "active", "birthday", "avatar"],
   Attendance: ["date", "memberId", "in", "out", "updatedBy", "updatedAt", "mood"],
-  Exceptions: ["id", "memberId", "type", "from", "to", "note", "addedBy"],
+  Exceptions: ["id", "memberId", "type", "from", "to", "note", "addedBy", "site"], // site: office id for "office" entries
   Sessions: ["tokenHash", "memberId", "expires"],
   Settings: ["key", "value"],
-  Fives: ["date", "from", "to", "seen"],
+  Fives: ["date", "from", "to", "seen", "kind"], // kind: "" = high-five, "bday" = birthday wishes
   Questions: ["topic", "question", "a", "b", "c", "d", "answer", "explain", "discuss", "intro", "link"],
   Answers: ["date", "memberId", "choice", "correct"],
   Gifts: ["month", "memberId", "givenBy", "givenAt"],
@@ -45,6 +57,7 @@ function doPost(e) {
     const fn = ACTIONS[req.action];
     if (!fn) throw err_("unknownAction");
     lock.waitLock(20000);
+    upgrade_();
     out = Object.assign({ ok: true }, fn(req));
   } catch (err) {
     out = { ok: false, error: String((err && err.message) || err) };
@@ -53,6 +66,22 @@ function doPost(e) {
     try { lock.releaseLock(); } catch (x) { /* not held */ }
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---------------- automatic one-time upgrade after a new version is deployed ----------------
+ * Moves settings that are still at an OLD default to the new default (anything the lead changed is kept),
+ * and writes the header row of every tab so new columns are labelled. Runs once per DEFAULTS_VERSION. */
+const OLD_DEFAULTS = { grace: ["15"], quizDays: ["3"] };
+function upgrade_() {
+  const rows = readAll_("Settings"), ver = rows.filter(function (r) { return r.key === "defaultsVersion"; })[0];
+  if (ver && ver.value === DEFAULTS_VERSION) return;
+  rows.forEach(function (r) {
+    if (OLD_DEFAULTS[r.key] && OLD_DEFAULTS[r.key].indexOf(r.value) >= 0) { r.value = DEFAULT_SETTINGS[r.key]; save_("Settings", r); }
+  });
+  Object.keys(TABLES).forEach(function (name) {
+    try { sheet_(name).getRange(1, 1, 1, TABLES[name].length).setValues([TABLES[name]]).setFontWeight("bold"); } catch (e) { /* tab missing: setup() creates it */ }
+  });
+  setSetting_("defaultsVersion", DEFAULTS_VERSION);
 }
 
 /* ---------------- one-time setup: run from the editor ---------------- */
@@ -108,6 +137,7 @@ function setup() {
     }
   }
   pepper_();
+  setSetting_("defaultsVersion", DEFAULTS_VERSION); // a fresh sheet already has the current defaults
   clearCache_();
   Logger.log("Setup done. Members added: " + added + ". Members in sheet: " + members.length + ". Questions added: " + qAdded + ".");
 }
@@ -171,6 +201,7 @@ const ACTIONS = {
     const cur = findAtt_(me.id, date);
     if (req.kind === "in") {
       if (cur && cur.in) throw err_("alreadyIn", cur.in);
+      checkAtOffice_(req.geo, me.id, date);
       upsertAtt_(me.id, date, { in: time }, me);
     } else if (req.kind === "out") {
       if (!cur || !cur.in) throw err_("checkInFirst");
@@ -196,6 +227,8 @@ const ACTIONS = {
     if (date === today_()) {
       const limit = toMin_(now_()) + 2; // small allowance for phone clocks
       if ((tin && toMin_(tin) > limit) || (tout && toMin_(tout) > limit)) throw err_("futureTime");
+      const cur = findAtt_(id, date);
+      if (id === me.id && tin && tin !== (cur ? cur.in : "")) checkAtOffice_(req.geo, me.id, date);
     }
     upsertAtt_(id, date, { in: tin, out: tout }, me);
     return state_(me, req.day);
@@ -213,6 +246,14 @@ const ACTIONS = {
     return state_(me, req.day);
   },
 
+  // Day + month only; the year is never asked for or stored.
+  setBirthday: function (req) {
+    const me = auth_(req);
+    me.birthday = normBirthday_(req.birthday);
+    save_("Members", me);
+    return state_(me, req.day);
+  },
+
   setAvatar: function (req) {
     const me = auth_(req), av = String(req.avatar || "");
     if (av && AVATARS.indexOf(av) < 0) throw err_("badAvatar");
@@ -225,8 +266,19 @@ const ACTIONS = {
     const me = auth_(req), to = String(req.to || ""), today = today_();
     if (to === me.id) throw err_("selfFive");
     activeMember_(to);
-    if (readAll_("Fives").some(function (f) { return f.date === today && f.from === me.id && f.to === to; })) throw err_("fiveDone");
-    append_("Fives", { date: today, from: me.id, to: to, seen: "" });
+    if (readAll_("Fives").some(function (f) { return f.date === today && f.from === me.id && f.to === to && f.kind !== "bday"; })) throw err_("fiveDone");
+    append_("Fives", { date: today, from: me.id, to: to, seen: "", kind: "" });
+    return state_(me, req.day);
+  },
+
+  // "Happy birthday!" from a teammate, only on the person's birthday, once per person.
+  wishBday: function (req) {
+    const me = auth_(req), to = String(req.to || ""), today = today_();
+    if (to === me.id) throw err_("selfWish");
+    const m = activeMember_(to);
+    if (m.birthday !== today.slice(5)) throw err_("notBday");
+    if (!readAll_("Fives").some(function (f) { return f.date === today && f.from === me.id && f.to === to && f.kind === "bday"; }))
+      append_("Fives", { date: today, from: me.id, to: to, seen: "", kind: "bday" });
     return state_(me, req.day);
   },
 
@@ -340,6 +392,24 @@ const ACTIONS = {
       const qd = req.quizDays.map(Number).filter(function (d, i, a) { return d >= 0 && d <= 6 && a.indexOf(d) === i; }).sort();
       setSetting_("quizDays", qd.join(","));
     }
+    if (req.geo && typeof req.geo === "object") {
+      const rad = Math.round(Number(req.geo.radius));
+      if (!(rad >= 50 && rad <= 5000)) throw err_("badRadius");
+      const list = (Array.isArray(req.geo.offices) ? req.geo.offices : []).slice(0, 10).map(function (o) {
+        const name = String(o.name || "").trim().slice(0, 30), lat = Number(o.lat), lng = Number(o.lng);
+        if (!name) throw err_("officeName");
+        if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) throw err_("officePlace", name);
+        const id = /^[a-z0-9]{1,20}$/.test(String(o.id || "")) ? String(o.id) : newId_();
+        return { id: id, name: name, lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
+      });
+      if (list.some(function (o, i) { return list.map(function (x) { return x.id; }).indexOf(o.id) !== i; })) throw err_("officeName");
+      const home = String(req.geo.home || "");
+      if (!list.some(function (o) { return o.id === home; })) throw err_("pickHome");
+      setSetting_("geoOn", req.geo.on ? "1" : "0");
+      setSetting_("geoRadius", String(rad));
+      setSetting_("geoHome", home);
+      setSetting_("offices", JSON.stringify(list));
+    }
     setSetting_("start", start);
     setSetting_("end", end);
     setSetting_("grace", String(grace));
@@ -362,8 +432,14 @@ const ACTIONS = {
     const from = String(req.from || ""), to = String(req.to || req.from || "");
     if (!isDate_(from) || !isDate_(to)) throw err_("badDates");
     if (to < from) throw err_("endBeforeStart");
+    let site = "";
+    if (req.type === "office") {
+      if (memberId === "all") throw err_("officeForOne");
+      site = String(req.site || "");
+      if (!settings_().geo.offices.some(function (o) { return o.id === site; })) throw err_("pickOffice");
+    }
     append_("Exceptions", { id: newId_(), memberId: memberId, type: req.type, from: from, to: to,
-      note: String(req.note || "").trim().slice(0, 200), addedBy: me.id });
+      note: String(req.note || "").trim().slice(0, 200), addedBy: me.id, site: site });
     return state_(me, req.day);
   },
 
@@ -391,7 +467,7 @@ function state_(me, day) {
   });
   const exRaw = readAll_("Exceptions");
   let ex = exRaw.map(function (x) {
-    return { id: x.id, memberId: x.memberId, type: x.type, from: x.from, to: x.to || x.from, note: x.note, addedBy: x.addedBy };
+    return { id: x.id, memberId: x.memberId, type: x.type, from: x.from, to: x.to || x.from, note: x.note, addedBy: x.addedBy, site: x.site };
   });
   if (!isLead) {
     // Members see: their own full history + everyone's times for the viewed day.
@@ -399,13 +475,13 @@ function state_(me, day) {
     ex = ex.filter(function (x) {
       return x.memberId === me.id || x.memberId === "all" || (x.from <= d && d <= x.to);
     }).map(function (x) {
-      return x.memberId === me.id || x.memberId === "all" ? x : { id: x.id, memberId: x.memberId, type: x.type, from: x.from, to: x.to, note: "" };
+      return x.memberId === me.id || x.memberId === "all" ? x : { id: x.id, memberId: x.memberId, type: x.type, from: x.from, to: x.to, note: "", site: x.site };
     });
   }
   const qs = questions_();
   // High-fives: new ones are delivered once, then marked as seen.
   const fives = readAll_("Fives");
-  const fresh = fives.filter(function (f) { return f.to === me.id && !f.seen; });
+  const fresh = fives.filter(function (f) { return f.to === me.id && !f.seen; }); // high-fives and birthday wishes
   fresh.forEach(function (f) { f.seen = "yes"; save_("Fives", f); });
   const answers = readAll_("Answers").filter(function (a) { return isLead || a.memberId === me.id; })
     .map(function (a) { return { date: a.date, memberId: a.memberId, correct: a.correct === "yes" }; });
@@ -425,8 +501,11 @@ function state_(me, day) {
     }),
     att: att,
     exceptions: ex,
-    fivesNew: fresh.map(function (f) { return f.from; }),
-    fivesGiven: fives.filter(function (f) { return f.from === me.id && f.date === today; }).map(function (f) { return f.to; }),
+    fivesNew: fresh.filter(function (f) { return f.kind !== "bday"; }).map(function (f) { return f.from; }),
+    fivesGiven: fives.filter(function (f) { return f.from === me.id && f.date === today && f.kind !== "bday"; }).map(function (f) { return f.to; }),
+    wishesNew: fresh.filter(function (f) { return f.kind === "bday"; }).map(function (f) { return f.from; }),
+    wishesIn: fives.filter(function (f) { return f.to === me.id && f.date === today && f.kind === "bday"; }).map(function (f) { return f.from; }),
+    wishesGiven: fives.filter(function (f) { return f.from === me.id && f.date === today && f.kind === "bday"; }).map(function (f) { return f.to; }),
     quiz: quizInfo_(me, today, qs),
     quizOn: qs.length > 0 && settings_().quizDays.length > 0,
     social: social_(),
@@ -512,7 +591,7 @@ function report_(month, me) {
   const att = readAll_("Attendance").filter(function (a) { return inMonth(a) && a.in; });
   const exAll = readAll_("Exceptions");
   const answers = readAll_("Answers").filter(inMonth);
-  const fives = readAll_("Fives").filter(inMonth);
+  const fives = readAll_("Fives").filter(function (f) { return inMonth(f) && f.kind !== "bday"; });
   const gifts = readAll_("Gifts").filter(function (g) { return g.month === month; });
   const hasQuiz = questions_().length > 0;
   const y = Number(month.slice(0, 4)), mo = Number(month.slice(5, 7)), n = new Date(Date.UTC(y, mo, 0)).getUTCDate();
@@ -527,9 +606,10 @@ function report_(month, me) {
   answers.forEach(function (a) { ansBy[a.memberId + "|" + a.date] = a; });
 
   const per = members.map(function (m) {
-    let came = 0, missed = 0, qRight = 0, qNeed = 0;
+    let came = 0, missed = 0, noOut = 0, qRight = 0, qNeed = 0;
     officeDates.forEach(function (d) {
-      if (attBy[m.id + "|" + d]) came++;
+      const a = attBy[m.id + "|" + d];
+      if (a) { came++; if (!a.out && d !== today) noOut++; }
       else if (d !== today && !excusedOn_(exAll, m.id, d)) missed++;
     });
     quizDates.forEach(function (d) {
@@ -537,8 +617,8 @@ function report_(month, me) {
       if (a) { qNeed++; if (a.correct === "yes") qRight++; }
       else if (d !== today && !excusedOn_(exAll, m.id, d)) qNeed++;
     });
-    return { id: m.id, name: m.name, came: came, missed: missed, quizRight: qRight, quizNeeded: qNeed,
-      champion: m.role !== "lead" && came > 0 && missed === 0 && qRight === qNeed,
+    return { id: m.id, name: m.name, came: came, missed: missed, noOut: noOut, quizRight: qRight, quizNeeded: qNeed,
+      champion: m.role !== "lead" && came > 0 && missed === 0 && noOut === 0 && qRight === qNeed,
       given: gifts.some(function (g) { return g.memberId === m.id; }) };
   });
 
@@ -568,6 +648,7 @@ function report_(month, me) {
       quizAnswers: answers.length,
       quizRight: answers.filter(function (a) { return a.correct === "yes"; }).length,
       champions: per.filter(function (p) { return p.champion; }).length,
+      coffeeGiven: gifts.length > 0,
       birthdays: members.filter(function (m) { return m.birthday && m.birthday.slice(0, 2) === month.slice(5, 7); }).map(function (m) { return m.name.split(" ")[0]; })
     },
     me: {
@@ -577,7 +658,7 @@ function report_(month, me) {
       fivesGiven: fives.filter(function (f) { return f.from === me.id; }).length,
       fivesReceived: fives.filter(function (f) { return f.to === me.id; }).length,
       quizRight: mp.quizRight || 0, quizNeeded: mp.quizNeeded || 0,
-      missed: mp.missed || 0, champion: !!mp.champion, given: !!mp.given
+      missed: mp.missed || 0, noOut: mp.noOut || 0, champion: !!mp.champion, given: !!mp.given
     },
     coffee: isLead ? per.filter(function (p) { return p.id !== me.id; }) : undefined
   };
@@ -671,8 +752,51 @@ function settings_() {
     grace: Number(v.grace) || 0,
     since: isDate_(v.since) ? v.since : "",
     quizDays: String(v.quizDays).split(",").filter(function (x) { return x.trim() !== ""; }).map(Number).filter(function (d) { return d >= 0 && d <= 6; }),
-    workdays: String(v.workdays).split(",").filter(function (x) { return x.trim() !== ""; }).map(Number)
+    workdays: String(v.workdays).split(",").filter(function (x) { return x.trim() !== ""; }).map(Number),
+    geo: geoSettings_(v)
   };
+}
+
+function geoSettings_(v) {
+  let offices;
+  try { offices = JSON.parse(v.offices); } catch (e) { offices = DEFAULT_OFFICES; }
+  if (!Array.isArray(offices)) offices = DEFAULT_OFFICES;
+  const home = offices.some(function (o) { return o.id === v.geoHome; }) ? v.geoHome : (offices[0] ? offices[0].id : "");
+  return { on: v.geoOn === "1" && !!home, radius: Number(v.geoRadius) || GEO_RADIUS, home: home, offices: offices };
+}
+
+/* ---------------- office location rule ----------------
+ * When the lead switches it on, checking in needs the phone's location inside the office circle.
+ * The phone reports the location, so this keeps honest people honest; it can't stop a faked GPS.
+ * Nothing about the location is stored, only the check-in time as before. */
+function checkAtOffice_(geo, memberId, date) {
+  const g = settings_().geo;
+  if (!g.on) return;
+  const lat = geo ? Number(geo.lat) : NaN, lng = geo ? Number(geo.lng) : NaN;
+  if (!isFinite(lat) || !isFinite(lng)) throw err_("needLocation");
+  const acc = Math.min(Math.max(Number(geo.acc) || 0, 0), GEO_MAX_SLACK); // indoor GPS drifts; allow some of it
+  const inside = function (o) { return distanceM_(lat, lng, o.lat, o.lng) - acc <= g.radius; };
+  const office = officeFor_(g, memberId, date);
+  if (inside(office)) return;
+  const other = g.offices.filter(function (o) { return o.id !== office.id && inside(o); })[0];
+  if (other) throw err_("otherOffice", other.name, office.name);
+  throw err_("notAtOffice", String(Math.round(distanceM_(lat, lng, office.lat, office.lng))), office.name);
+}
+
+// Where this person is expected today: a "work from another office" entry, otherwise the main office.
+function officeFor_(g, memberId, date) {
+  const x = readAll_("Exceptions").filter(function (e) {
+    return e.type === "office" && e.memberId === memberId && e.from <= date && date <= (e.to || e.from);
+  }).pop();
+  const byId = function (id) { return g.offices.filter(function (o) { return o.id === id; })[0]; };
+  return (x && byId(x.site)) || byId(g.home);
+}
+
+function distanceM_(lat1, lng1, lat2, lng2) {
+  const R = 6371000, r = Math.PI / 180;
+  const a = Math.pow(Math.sin((lat2 - lat1) * r / 2), 2) +
+    Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.pow(Math.sin((lng2 - lng1) * r / 2), 2);
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
 function setSetting_(key, value) {
@@ -808,7 +932,7 @@ function normBirthday_(v) {
   v = String(v || "").trim();
   if (!v) return "";
   const m = /^(?:\d{4}-)?(\d{2})-(\d{2})$/.exec(v);
-  if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) throw err_("badBirthday");
+  if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > new Date(Date.UTC(2024, +m[1], 0)).getUTCDate()) throw err_("badBirthday"); // 2024: leap year, so 29 Feb is fine
   return m[1] + "-" + m[2];
 }
 function newId_() { return "m" + Utilities.getUuid().replace(/-/g, "").slice(0, 10); }
