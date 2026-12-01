@@ -123,7 +123,21 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
 .tag.late{background:color-mix(in srgb,var(--late) 20%,var(--card));color:var(--late)}
 .r.you b::after{content:var(--you);color:var(--muted);font-weight:400}
 .center{text-align:center}
-#bdAsk a,#bdAsk button{white-space:nowrap}
+#bdAsk a,#bdAsk button{white-space:nowrap;min-height:40px;min-width:40px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px}
+#dPrev,#dNext{min-width:44px}
+.offRow a.small{display:inline-flex;align-items:center;min-height:36px}
+#autoPanel h3{font-size:15px;margin:18px 0 4px}
+#autoPanel ol{margin:6px 0 4px;padding-inline-start:22px;font-size:14px;line-height:1.5}
+#autoPanel ol li{margin:4px 0}
+#autoPanel details{border:1px solid var(--line);border-radius:8px;padding:0 12px;margin-top:8px}
+#autoPanel details[open]{padding-bottom:8px}
+#autoPanel summary{cursor:pointer;font-weight:600;padding:11px 0;-webkit-tap-highlight-color:transparent}
+.chkRow{display:flex;gap:10px;align-items:flex-start;cursor:pointer;padding:6px 0}
+.chkRow input{flex:none;width:22px;height:22px;min-height:0;margin:1px 0 0;accent-color:var(--accent)}
+.btnPair{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
+.copyBtn{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;margin-top:8px;padding:10px 14px}
+.copyBtn code{font:12px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere;font-weight:400}
+#autoReset{font-size:14px}
 .geoNote{text-align:center;color:var(--muted);margin-top:-4px}
 .geoNote.ok{color:var(--in)}
 .offList{display:flex;flex-direction:column;gap:8px}
@@ -356,6 +370,7 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
       <div class="muted small" id="perks" hidden></div>
       <button class="pri big" id="punch"></button>
       <div class="geoNote small" id="geoNote" hidden><span id="geoTxt"></span> <button type="button" class="link" id="geoRetry" data-i="geo.retry" hidden></button><button type="button" class="link" id="geoOther" hidden></button></div>
+      <div class="geoNote ok small" id="autoNote" hidden><span id="autoTxt"></span> <button type="button" class="link" id="autoUndo" data-i="auto.undo"></button></div>
       <div id="moodBox" hidden>
         <div class="muted small" style="margin-bottom:6px" data-i="moodLabel"></div>
         <div class="moods" id="moods"></div>
@@ -428,6 +443,23 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
         </div>
         <div class="row"><button class="pri" data-i="bd.save"></button><button type="button" id="bdClear" data-i="bd.clear" hidden></button></div>
       </form>
+    </div>
+    <div class="panel" id="autoPanel"><h2 data-i="auto.title"></h2>
+      <label class="chkRow"><input type="checkbox" id="autoOpen"><span><span data-i="auto.open"></span><span class="muted small" style="display:block;margin-top:2px" data-i="auto.openHint"></span></span></label>
+      <h3 data-i="auto.calTitle"></h3>
+      <p class="muted small" style="margin:0 0 8px" id="calDesc"></p>
+      <div class="btnPair"><button type="button" id="calGoogle" data-i="auto.calGoogle"></button><button type="button" id="calIcs" data-i="auto.calIcs"></button></div>
+      <h3 data-i="auto.linkTitle"></h3>
+      <p class="muted small" style="margin:0 0 8px" data-i="auto.linkDesc"></p>
+      <button type="button" id="autoGet" data-i="auto.get"></button>
+      <div id="autoLinks" hidden>
+        <button type="button" class="copyBtn" data-copy="in"><span data-i="auto.copyIn"></span><code id="autoInTail"></code></button>
+        <button type="button" class="copyBtn" data-copy="out"><span data-i="auto.copyOut"></span><code id="autoOutTail"></code></button>
+        <p class="muted small" data-i="auto.private"></p>
+        <details><summary data-i="auto.ios"></summary><ol id="autoIos"></ol></details>
+        <details><summary data-i="auto.android"></summary><ol id="autoAndroid"></ol></details>
+        <button type="button" class="link" id="autoReset" data-i="auto.reset"></button>
+      </div>
     </div>
     <div class="panel"><h2 data-i="avatar.title"></h2>
       <p class="muted small" style="margin:0 0 10px" data-i="avatar.desc"></p>
@@ -797,7 +829,7 @@ function update(j){S.data=j;S.day=j.day;S.rep={};S._ia=null;saveSnap(j);render()
 function optimistic(mutate,action,data){
   const seq=++S.seq;
   mutate(S.data);S._ia=null;S.rep={};render();
-  api(action,data).then(j=>{if(seq===S.seq)update(j)})
+  return api(action,data).then(j=>{if(seq===S.seq)update(j)})
     .catch(e=>{if(e.auth)return;toast(e.message);api("state").then(j=>{if(seq===S.seq)update(j)}).catch(()=>{})});
 }
 function notifyFives(j){
@@ -999,16 +1031,28 @@ function geoGate(btn){
   if(G.pos)geoEval(); // the expected office may have changed (e.g. a "work from Dallah" entry was just added)
   paintGeo(btn);
 }
+// Keeps a Latin office name (VHUB-2) from pulling punctuation around inside an Arabic sentence
+function iso(s){return String.fromCharCode(0x2068)+s+String.fromCharCode(0x2069)} // first-strong isolate … pop
 function paintGeo(btn){
   btn=btn||$("punch");const note=$("geoNote"),x=S.data&&rec(S.data.me.id,S.data.today)||{};
   if(!geoRule()||x.in){note.hidden=true;return}
   const k=G.st||"ask";note.hidden=false;note.className="geoNote small"+(k==="ok"?" ok":"");
   const o=G.office||myOffice(S.data.me.id,S.data.today)||{};
-  $("geoTxt").textContent=t("geo.note."+k,{d:G.dist!=null?fmtDist(G.dist):"",o:o.name||"",x:G.other?G.other.name:""});
+  $("geoTxt").textContent=t("geo.note."+k,{d:G.dist!=null?fmtDist(G.dist):"",o:iso(o.name||""),x:G.other?iso(G.other.name):""});
   $("geoRetry").hidden=!(k==="denied"||k==="unavail");
-  $("geoOther").hidden=k!=="other";if(k==="other")$("geoOther").textContent=t("geo.addOther",{x:G.other.name});
+  $("geoOther").hidden=k!=="other";if(k==="other")$("geoOther").textContent=t("geo.addOther",{x:iso(G.other.name)});
   btn.textContent=k==="ok"?t("checkIn"):k==="ask"?t("geo.share"):k==="wait"?t("geo.finding"):t("geo.locked");
   btn.disabled=!(k==="ok"||k==="ask");
+  if(k==="ok")autoIn();
+}
+// Opened the app inside the office circle and not checked in yet: check in by itself (Undo is offered).
+// Fetches the latest state first, in case the phone automation already checked you in.
+function autoIn(){
+  const d=S.data,o=lsGet();
+  if(o.autoOpen===0||o.noAuto===d.today||S.autoTry===d.today||$("v-today").hidden||document.hidden)return;
+  S.autoTry=d.today;
+  api("state").then(j=>{update(j);const x=rec(j.me.id,j.today)||{};
+    if(!x.in&&j.today===d.today&&G.st==="ok"&&!$("v-today").hidden&&!document.hidden)punchNow("in",true,true)}).catch(()=>{});
 }
 $("geoRetry").onclick=()=>{geoStop();G.st="";G.pos=null;geoStart(true)};
 // One tap: "I'm working from this office today"
@@ -1072,20 +1116,31 @@ function paintPunch(){
   btn.disabled=false;
   const gate=kind==="in"&&geoRule();
   if(gate)geoGate(btn);else{geoStop();$("geoNote").hidden=true}
+  const an=!!(S.auto&&S.auto.date===today&&x.in&&!x.out);$("autoNote").hidden=!an;
+  if(an)$("autoTxt").textContent=t("auto.did",{t:x.in});
   btn.onclick=()=>{
     if(gate&&G.st!=="ok"){if(G.st==="ask")geoStart(true);return}
     if(Date.now()-S.punchAt<1500)return; // ignore an accidental double tap
-    S.punchAt=Date.now();const now=hm(new Date());
-    optimistic(dd=>{const r=dd.att.find(a=>a.memberId===me.id&&a.date===today);
-      if(kind==="in"){if(r)r.in=now;else dd.att.push({date:today,memberId:me.id,in:now,out:"",mood:""})}else if(r)r.out=now},"punch",gate&&G.pos?{kind,geo:{lat:G.pos.lat,lng:G.pos.lng,acc:G.pos.acc}}:{kind});
-    if(kind==="in")geoStop();
-    if(kind==="in"){
-      const late=dayStatus(me.id,today).late;
-      Mascot.act("happy",myBday?pick(lines("birthday")).replace("{n}",firstName(me.name)):pick(lines(!isOfficeDay(today)?"bonus":late?"late":"in")));
-      confetti(Mascot.el());if(myBday)setTimeout(()=>confetti(Mascot.el()),600);chime("in");
-    }else{Mascot.act("wave",pick(lines("out")),2800);chime("out")}
-    toast(t(kind==="in"?"toast.in":"toast.out",{t:now}))};
+    punchNow(kind,gate,false)};
 }
+function punchNow(kind,gate,auto){
+  const d=S.data,today=d.today,me=d.me,meM=d.members.find(p=>p.id===me.id)||{},myBday=bdayOn(meM,today);
+  S.punchAt=Date.now();const now=hm(new Date());
+  S.auto=auto?{date:today}:null;
+  const p=optimistic(dd=>{const r=dd.att.find(a=>a.memberId===me.id&&a.date===today);
+    if(kind==="in"){if(r)r.in=now;else dd.att.push({date:today,memberId:me.id,in:now,out:"",mood:""})}else if(r)r.out=now},"punch",gate&&G.pos?{kind,geo:{lat:G.pos.lat,lng:G.pos.lng,acc:G.pos.acc}}:{kind});
+  if(auto)S.autoP=p;
+  if(kind==="in")geoStop();
+  if(kind==="in"){
+    const late=dayStatus(me.id,today).late;
+    Mascot.act("happy",myBday?pick(lines("birthday")).replace("{n}",firstName(me.name)):pick(lines(!isOfficeDay(today)?"bonus":late?"late":"in")));
+    confetti(Mascot.el());if(myBday)setTimeout(()=>confetti(Mascot.el()),600);chime("in");
+  }else{Mascot.act("wave",pick(lines("out")),2800);chime("out")}
+  if(!auto)toast(t(kind==="in"?"toast.in":"toast.out",{t:now}));
+}
+// Undo the automatic check-in; it won't happen again today on this phone
+$("autoUndo").onclick=()=>{const d=S.data,today=d.today,id=d.me.id,o=lsGet();o.noAuto=today;lsSet(o);S.auto=null;$("autoNote").hidden=true;
+  Promise.resolve(S.autoP).then(()=>{optimistic(dd=>{dd.att=dd.att.filter(a=>!(a.memberId===id&&a.date===today))},"saveDay",{date:today,in:"",out:""});toast(t("auto.undone"))})};
 function renderTodayRest(d,today,me,x,myBday,ssn,off){
   // streak + coffee quest
   const perks=[],sk=streak(me.id);
@@ -1257,7 +1312,7 @@ function renderHistory(){
   if(!isLead()){const q=quest(S.month);tl.push([t("tile.quest"),q.ok?"✓":"✗",t("tile.questSub",{a:q.came,b:q.came+q.absent,c:q.qr,d:q.qn})])}
   $("hTiles").innerHTML=tilesHTML(tl);
   $("wrapLbl").textContent=t("wrap.lbl",{m:monthName(S.month)});
-  paintBday();
+  paintBday();paintAuto();
   const cur=(S.data.members.find(p=>p.id===me.id)||{}).avatar||"";
   $("avGrid").replaceChildren(...AVATARS.map(a=>{
     const b=el("button",a===cur?"on":"",a);b.type="button";b.setAttribute("aria-pressed",a===cur);b.setAttribute("aria-label",a);
@@ -1625,6 +1680,38 @@ $("bdAskX").onclick=()=>{const o=lsGet();o.bdAskDone=1;lsSet(o);$("bdAsk").hidde
 $("bdAskGo").onclick=()=>setTimeout(()=>$("bdPanel").scrollIntoView({behavior:"smooth",block:"center"}),250);
 
 /* ---------- boot ---------- */
+/* ---------- check in without tapping: auto on open, calendar reminder, phone automation links ---------- */
+function apiAbs(){return new URL(API_URL,location.href).href}
+function appUrl(){return location.origin+location.pathname}
+function autoUrl(kind){return apiAbs()+"?k="+S.autoKey+"&t="+kind+"&l="+LANG+(kind==="in"?"&lat=LAT&lng=LNG":"")}
+function paintAuto(){
+  $("autoOpen").checked=lsGet().autoOpen!==0;
+  $("calDesc").textContent=t("auto.calDesc",{d:officeDaysText(),t:st().start});
+  const has=!!S.autoKey;$("autoLinks").hidden=!has;$("autoGet").hidden=has;
+  const tail=k=>"…?k=•••"+autoUrl(k).replace(/^[^?]*\?k=[^&]*/,""); // the key stays hidden on screen
+  if(has){$("autoInTail").textContent=tail("in");$("autoOutTail").textContent=tail("out")}
+  for(const [id,k] of [["autoIos","auto.iosSteps"],["autoAndroid","auto.androidSteps"]])$(id).replaceChildren(...t(k).split("|").map(x=>el("li",null,x)));
+}
+$("autoOpen").onchange=e=>{const o=lsGet();if(e.target.checked)delete o.autoOpen;else o.autoOpen=0;lsSet(o)};
+$("autoGet").onclick=e=>run(e.target,async()=>{S.autoKey=(await api("autoLink")).key;paintAuto()});
+$("autoReset").onclick=e=>{if(!confirm(t("auto.resetAsk")))return;
+  run(e.target,async()=>{S.autoKey=(await api("autoLink",{reset:true})).key;paintAuto();toast(t("auto.resetDone"))})};
+function copyText(v){
+  const old=()=>{const a=el("textarea");a.value=v;a.setAttribute("readonly","");a.style.cssText="position:fixed;opacity:0;top:0";document.body.append(a);a.select();
+    let ok=false;try{ok=document.execCommand("copy")}catch(e){}a.remove();if(!ok)throw 0};
+  return (navigator.clipboard&&window.isSecureContext?navigator.clipboard.writeText(v):Promise.reject()).catch(old);
+}
+document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>copyText(autoUrl(b.dataset.copy))
+  .then(()=>toast(t(b.dataset.copy==="in"?"auto.copiedIn":"auto.copiedOut")),()=>prompt(t("auto.copyBy"),autoUrl(b.dataset.copy))));
+// A repeating event on the office days at the start time, with a link back to the app
+const BYDAY=["SU","MO","TU","WE","TH","FR","SA"];
+$("calGoogle").onclick=()=>{const w=st().workdays;if(!w.length)return toast(t("noneSet"));
+  const d=parseD(S.data.today);for(let i=0;i<7&&!w.includes(d.getDay());i++)d.setDate(d.getDate()+1);
+  const day=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate()),a=toMin(st().start),f=m=>pad(Math.floor(m/60))+pad(m%60)+"00";
+  const q={action:"TEMPLATE",text:t("cal.title"),details:t("cal.desc")+" "+appUrl(),dates:day+"T"+f(a)+"/"+day+"T"+f(a+15),ctz:"Africa/Cairo",
+    recur:"RRULE:FREQ=WEEKLY;BYDAY="+w.map(x=>BYDAY[x]).join(",")};
+  window.open("https://calendar.google.com/calendar/render?"+Object.keys(q).map(k=>k+"="+encodeURIComponent(q[k])).join("&"),"_blank","noopener")};
+$("calIcs").onclick=()=>window.open(apiAbs()+"?ics=1&l="+LANG+"&u="+encodeURIComponent(appUrl()),"_blank","noopener");
 applyStatic();
 function boot(){
   if(!API_URL){only("v-setup");return}

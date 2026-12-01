@@ -17,7 +17,7 @@ const DEFAULT_OFFICES = [
   { id: "dallah", name: "Dallah", lat: 29.96197, lng: 31.247199 },
   { id: "zayyan", name: "Zayyan", lat: 31.211449, lng: 29.938866 }
 ];
-const DEFAULTS_VERSION = "2"; // bump when the defaults below change, so existing sheets pick them up once
+const DEFAULTS_VERSION = "3"; // bump when the defaults below change, so existing sheets pick them up once
 const DEFAULT_SETTINGS = { start: "10:30", end: "17:00", grace: "30", workdays: "1,3", quizDays: "1,3", // office + tech question on Mon & Wed
   geoOn: "1", geoRadius: "500", geoHome: "vhub2", offices: JSON.stringify(DEFAULT_OFFICES) };
 const EX_TYPES = ["leave", "sick", "remote", "trip", "perm", "holiday", "office"];
@@ -30,7 +30,7 @@ const AVATARS = ["🦊", "🐼", "🦁", "🐯", "🐸", "🐵", "🐧", "🦉",
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 // New columns are only ever added at the END of a table, so existing sheets keep working.
 const TABLES = {
-  Members: ["id", "name", "phone", "role", "pinHash", "salt", "fails", "lockUntil", "active", "birthday", "avatar"],
+  Members: ["id", "name", "phone", "role", "pinHash", "salt", "fails", "lockUntil", "active", "birthday", "avatar", "autoKey"], // autoKey: secret for the hands-free check-in link
   Attendance: ["date", "memberId", "in", "out", "updatedBy", "updatedAt", "mood"],
   Exceptions: ["id", "memberId", "type", "from", "to", "note", "addedBy", "site"], // site: office id for "office" entries
   Sessions: ["tokenHash", "memberId", "expires"],
@@ -45,8 +45,28 @@ const RSVP_KINDS = ["breakfast", "coffee"];
 
 /* ---------------- entry points ---------------- */
 
-function doGet() {
-  return ContentService.createTextOutput("Team RTO API is running.");
+// GET with ?k=… is the hands-free link that a phone automation (iPhone Shortcuts, Android MacroDroid)
+// opens on arriving at / leaving the office. It answers with one short line the phone can show.
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.ics) return ContentService.createTextOutput(ics_(p.l === "ar" ? "ar" : "en", String(p.u || "")))
+    .setMimeType(ContentService.MimeType.ICAL).downloadAsFile("team-rto-office-days.ics");
+  if (!p.k) return ContentService.createTextOutput("Team RTO API is running.");
+  const lang = p.l === "ar" ? "ar" : "en";
+  let msg;
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    upgrade_();
+    msg = autoText_(lang, autoPunch_(String(p.k), String(p.t || ""), p));
+  } catch (err) {
+    const m = String((err && err.message) || err);
+    msg = m[0] === "@" ? autoText_(lang, m.slice(1).split("|")) : autoText_(lang, ["failed", m]);
+  } finally {
+    try { flushCache_(); } catch (x) { /* cache is only an optimisation */ }
+    try { lock.releaseLock(); } catch (x) { /* not held */ }
+  }
+  return ContentService.createTextOutput(msg);
 }
 
 function doPost(e) {
@@ -184,6 +204,16 @@ const ACTIONS = {
     }
     if (m.fails !== "0" || m.lockUntil) { m.fails = "0"; m.lockUntil = ""; save_("Members", m); }
     return startSession_(m, req.day);
+  },
+
+  // The personal hands-free link. reset: true makes a new one (the old link stops working).
+  autoLink: function (req) {
+    const me = auth_(req);
+    if (!/^k[a-f0-9]{31}$/.test(me.autoKey || "") || req.reset) {
+      me.autoKey = "k" + Utilities.getUuid().replace(/-/g, "").toLowerCase().slice(0, 31);
+      save_("Members", me);
+    }
+    return { key: me.autoKey };
   },
 
   logout: function (req) {
@@ -739,6 +769,102 @@ function upsertAtt_(id, date, patch, by) {
     return;
   }
   if (cur) save_("Attendance", row); else append_("Attendance", row);
+}
+
+/* ---------------- hands-free check-in (phone automations) ----------------
+ * t=in  on arriving: checks in (location checked like the app). Coming back after a check-out clears it.
+ * t=out on leaving:  checks out, or moves the check-out to now if you'd already left once. */
+function autoPunch_(key, kind, p) {
+  if (!/^k[a-f0-9]{31}$/.test(key)) throw err_("badLink");
+  const me = readAll_("Members").filter(function (m) { return m.active === "yes" && m.autoKey === key; })[0];
+  if (!me) throw err_("badLink");
+  const date = today_(), time = now_(), cur = findAtt_(me.id, date);
+  if (kind === "in") {
+    if (cur && cur.in && !cur.out) return ["already", cur.in];
+    checkAtOffice_({ lat: num_(p.lat), lng: num_(p.lng), acc: num_(p.acc) }, me.id, date);
+    if (cur && cur.in) { upsertAtt_(me.id, date, { out: "" }, me); return ["back", cur.in]; }
+    upsertAtt_(me.id, date, { in: time }, me);
+    return ["in", time];
+  }
+  if (kind === "out") {
+    if (!cur || !cur.in) throw err_("checkInFirst");
+    upsertAtt_(me.id, date, { out: time }, me);
+    return ["out", time];
+  }
+  throw err_("badKind");
+}
+
+// Phones in Arabic may send ٣٠٫٠٨ or 30,08: read those as 30.08.
+function num_(v) {
+  const s = String(v == null ? "" : v).trim().replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); })
+    .replace(/[٫,]/g, ".");
+  return s === "" ? NaN : Number(s);
+}
+
+const AUTO_TEXT = {
+  en: {
+    in: "✅ Checked in at {0}. Have a great day!", back: "👋 Welcome back! You're checked in again (since {0}).",
+    already: "👍 Already checked in since {0}.", out: "👋 Checked out at {0}. See you next time!",
+    checkInFirst: "You haven't checked in today, so there was nothing to check out.",
+    needLocation: "Not checked in: the location is missing. LAT and LNG in the link must be replaced with your location.",
+    notAtOffice: "Not checked in: you're about {0} m from {1}.",
+    otherOffice: "Not checked in: you're at {0}, but your office today is {1}. Add \"Work from another office\" in the app.",
+    badLink: "This link doesn't work any more. Get your new one in the app: My history → Hands-free check-in.",
+    badKind: "The link must end in t=in or t=out.", failed: "Something went wrong, try again. ({0})"
+  },
+  ar: {
+    in: "✅ اتسجل حضورك الساعة {0}. يوم سعيد!", back: "👋 أهلا بيك تاني! اتسجلت حاضر تاني (من {0}).",
+    already: "👍 إنت مسجل حضور من {0}.", out: "👋 اتسجل انصرافك الساعة {0}. نشوفك المرة الجاية!",
+    checkInFirst: "مسجلتش حضور النهارده، فمفيش انصراف يتسجل.",
+    needLocation: "ماتسجلش: الموقع مش موجود. لازم LAT و LNG اللي في اللينك يتبدلوا بموقعك.",
+    notAtOffice: "ماتسجلش: إنت على بعد حوالي {0} متر من {1}.",
+    otherOffice: "ماتسجلش: إنت في {0}، بس مكتبك النهارده {1}. ضيف \"شغل من مكتب تاني\" من الأبلكيشن.",
+    badLink: "اللينك ده مبقاش شغال. خد الجديد من الأبلكيشن: سجلي ← تسجيل من غير ما تفتح الأبلكيشن.",
+    badKind: "اللينك لازم يخلص بـ t=in أو t=out.", failed: "حصلت مشكلة، جرب تاني. ({0})"
+  }
+};
+function autoText_(lang, parts) {
+  const T = AUTO_TEXT[lang], tpl = T[parts[0]] || T.failed.replace("{0}", parts[0]);
+  return tpl.replace(/\{(\d)\}/g, function (_, i) { return parts[Number(i) + 1] || ""; });
+}
+
+/* ---------------- office-day reminder for the phone's calendar (.ics) ----------------
+ * One repeating event on the office days at the start time, with an alert at that time.
+ * The same UID each time, so adding it again updates the event instead of duplicating it. */
+function ics_(lang, url) {
+  const s = settings_(), BY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+  const days = s.workdays.filter(function (d) { return d >= 0 && d <= 6; });
+  const T = lang === "ar"
+    ? { sum: "🏢 يوم مكتب: سجل حضورك في Team RTO", desc: "افتح Team RTO وسجل حضورك أول ما توصل المكتب." }
+    : { sum: "🏢 Office day: check in on Team RTO", desc: "Open Team RTO and check in when you get to the office." };
+  const esc = function (x) { return String(x).replace(/\\/g, "\\\\").replace(/([,;])/g, "\\$1").replace(/\n/g, "\\n"); };
+  const link = /^https?:\/\/[\w.:-]+(\/[\w.\/-]*)?$/.test(url) && url.length < 200 ? url : "";
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Team RTO//Office days//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+  if (days.length) {
+    let d = today_();
+    for (let i = 0; i < 7 && days.indexOf(weekday_(d)) < 0; i++) d = new Date(Date.parse(d + "T12:00:00Z") + 86400000).toISOString().slice(0, 10);
+    const a = toMin_(s.start), hms = function (m) { return pad2_(Math.floor(m / 60)) + pad2_(m % 60) + "00"; }, day = d.replace(/-/g, "");
+    lines.push("BEGIN:VEVENT", "UID:office-days@team-rto",
+      "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z",
+      "DTSTART:" + day + "T" + hms(a), "DTEND:" + day + "T" + hms(a + 15),
+      "RRULE:FREQ=WEEKLY;BYDAY=" + days.map(function (x) { return BY[x]; }).join(","),
+      "SUMMARY:" + esc(T.sum), "DESCRIPTION:" + esc(T.desc + (link ? "\n" + link : "")));
+    if (link) lines.push("URL:" + link);
+    lines.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + esc(T.sum), "TRIGGER:PT0M", "END:VALARM", "END:VEVENT");
+  }
+  lines.push("END:VCALENDAR");
+  return lines.map(fold_).join("\r\n") + "\r\n";
+}
+
+// Calendar files want lines of at most 75 bytes; longer ones continue on the next line after a space.
+function fold_(line) {
+  let out = "", n = 0;
+  Array.from(line).forEach(function (ch) {
+    const c = ch.codePointAt(0), b = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    if (n + b > 73) { out += "\r\n "; n = 1; }
+    out += ch; n += b;
+  });
+  return out;
 }
 
 /* ---------------- settings ---------------- */

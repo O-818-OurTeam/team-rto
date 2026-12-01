@@ -83,6 +83,9 @@ Use the test script once before launch. Use the rules and FAQ to answer the team
 | C17 | Open Today before checking in (the office rule is **on by default**) | The first time, the button says **📍 Share my location to check in**; tap it and allow. Away from the office: **🔒 Check in at the office** (disabled) with "You're about 4.2 km from VHUB-2". Walk in and it unlocks by itself: "📍 You're at VHUB-2" → **Check in** |
 | C17b | Stand in another office (VHUB-1, Dallah, Zayyan) | "You're at Dallah, but your office today is VHUB-2" + **🏢 I'm working from Dallah today**. One tap adds the entry for today and unlocks check-in. Your name on the team board shows "🏢 Dallah". For several days ahead: My history → Leave & permissions → **Work from another office** → pick the office |
 | C18 | *(rule on)* Block location in the browser | Button stays locked with "Location is blocked… allow it in the site settings" and a **Try again** link |
+| C19 | Open the app inside the office circle, not checked in yet | It checks you in **by itself**: "✨ Checked you in automatically at 10:12. **Undo**". Undo removes it and it won't happen again that day on this phone. Switch it off in My history → **⚡ Check in without tapping** |
+| C20 | My history → ⚡ → **📅 Office-day reminder** → Google Calendar or iPhone / Outlook | A repeating event on the office days (Mon & Wed, 10:30) with an alert and a link to the app. Adding it again on iPhone/Outlook updates the same event |
+| C21 | My history → ⚡ → **Show my links**, then set up the phone automation (steps for iPhone Shortcuts and Android MacroDroid are right there) | Arriving: the phone shows "✅ Checked in at 09:52". Leaving: "👋 Checked out at 17:20". Coming back after leaving: "👋 Welcome back!" and the check-out is cleared. Away from the office the link says how far you are and doesn't check you in. **Make new links** turns the old ones off |
 
 ## D. Fun features: lead test script
 
@@ -175,6 +178,14 @@ GPS is weak inside buildings. Wait a few seconds or step near a window. It unloc
 
 **"I'm working from Dallah / Zayyan / VHUB-1 today."**
 Open Today there: tap **🏢 I'm working from Dallah today**, then Check in. Planning ahead? My history → Leave & permissions → **Work from another office** → pick the office and the dates.
+
+**"Can it check me in without opening the app?"**
+Yes, two ways (My history → **⚡ Check in without tapping**):
+- Just open the app when you arrive: it checks you in by itself (with Undo).
+- Fully hands-free: your phone's automation app opens your personal link when you arrive and leave. iPhone: the built-in **Shortcuts** app. Android: the free **MacroDroid** app. The steps are in the app; it takes about 3 minutes once. Keep the links private, and tap **Make new links** if one leaks.
+
+**"Can I get a reminder on office days?"**
+My history → ⚡ → **📅 Office-day reminder** → Google Calendar or iPhone / Outlook. It repeats every office day at the start time.
 
 **"Location says it only works on the https link."**
 Use the real app link (https://o-818-ourteam.github.io/team-rto/), not a local test address.

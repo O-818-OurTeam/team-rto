@@ -66,11 +66,14 @@ You don't need to run `setup` again: on the first request after a new version, t
 
 **Speed cache:** the backend keeps a copy of all tabs in Google's cache, so screens load without reading the Sheet every time. Typing in the Sheet clears that copy automatically. If you **delete or insert whole rows** by hand, run the **`refreshCache`** function once from the Apps Script editor (otherwise the copy refreshes by itself within 30 minutes).
 
+**Check in without tapping:** opening the app inside the office circle checks you in by itself (with Undo). For fully hands-free check-in, each person can get a personal link in My history → ⚡ and let the phone open it on arriving and leaving (iPhone Shortcuts, Android MacroDroid). The link is a plain GET to the same Apps Script URL (`?k=…&t=in|out&lat=…&lng=…`), and the location rule applies to it just like in the app. The same URL with `?ics=1` serves the office-day reminder as a calendar file.
+
 **Office location rule:** on by default (see Defaults). Ahmed can fix an office's spot in Team → Office rules by standing there and tapping **📍 I'm here now**. Phones only share their location over **https**, so it works on the GitHub Pages link; on a local `http://192.168…` test address it shows "location only works on the https link".
 
 ## Privacy notes
 - Phone numbers live only in the private Sheet and in `Seed.gs`, which is never committed. Members never receive each other's numbers. Only the lead sees them.
 - Location (only when the office rule is on) is sent with the check-in, compared with the office circle, and dropped. Only the office's own coordinates are stored (Settings tab). The phone's GPS can be faked, so this is a nudge, not proof.
+- Each person's hands-free link key is stored in the Members tab (`autoKey`) and is never sent to other members. Anyone who has someone's link can check them in or out, so **Make new links** in the app replaces it.
 - Birthdays are stored as day + month only. Birthday wishes are stored like high-fives (who → whom, which day).
 - PINs are stored as salted SHA-256 hashes, together with a secret kept in the script's properties. They are never stored in plain text.
 - Weak spot: on the very first visit, anyone who knows a teammate's number could set that teammate's PIN first. To make this unlikely, ask everyone to join on the same day. If it happens, the lead can reset that PIN.

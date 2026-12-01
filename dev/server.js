@@ -76,7 +76,7 @@ const ctx = vm.createContext({
     removeAll: ks => ks.forEach(k => CACHE_STORE.delete(k))
   }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-  ContentService: { createTextOutput: s => ({ s, setMimeType() { return this; } }), MimeType: { JSON: "json" } },
+  ContentService: { createTextOutput: s => ({ s, setMimeType(m) { this.m = m; return this; }, downloadAsFile(f) { this.f = f; return this; } }), MimeType: { JSON: "json", ICAL: "ical" } },
   Logger: { log: m => console.log("[setup]", m) }
 });
 const pickFile = (real, example) => fs.existsSync(path.join(ROOT, "apps-script", real)) ? real : example;
@@ -86,6 +86,7 @@ if (!saved) sheets.Sheet1 = new Sheet("Sheet1");
 vm.runInContext("setup()", ctx); // safe to re-run: adds new tabs/columns, never duplicates members
 persist();
 const doPost = vm.runInContext("doPost", ctx);
+const doGet = vm.runInContext("doGet", ctx);
 
 /* ---------- http ---------- */
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
@@ -99,6 +100,15 @@ http.createServer((req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(out);
     });
+    return;
+  }
+  if (req.method === "GET" && req.url.startsWith("/api?")) { // hands-free links and the calendar file
+    const out = doGet({ parameter: Object.fromEntries(new URL(req.url, "http://x").searchParams) });
+    persist();
+    const h = { "Content-Type": out.m === "ical" ? "text/calendar; charset=utf-8" : "text/plain; charset=utf-8" };
+    if (out.f) h["Content-Disposition"] = "attachment; filename=" + out.f;
+    res.writeHead(200, h);
+    res.end(out.s);
     return;
   }
   let f = decodeURIComponent(req.url.split("?")[0]);
