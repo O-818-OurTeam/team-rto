@@ -33,7 +33,7 @@ Open http://localhost:8080. The server also prints a `http://192.168.x.x:8080` a
 5. Click **+ → Script** again, name it `Questions`, and paste `apps-script/Questions.gs`. That's the weekly tech-question bank **with answers**, so it's git-ignored too. After setup, the questions live in the Sheet's **Questions** tab, where you can edit, reorder or add them. One is used per week, in row order.
 6. Save. In the toolbar, pick the function **`setup`** and click **Run**.
    - Google asks for permission. Choose your account, then **Advanced → Go to … (unsafe)** → **Allow**. This warning appears because it is your own unpublished script.
-   - The execution log should say `Members added: 12 … Questions added: 42`. The Sheet now has the tabs Members, Attendance, Exceptions, Sessions, Settings, Fives, Questions, Answers and Gifts.
+   - The execution log should say `Members added: 12 … Questions added: 42`. The Sheet now has the tabs Members, Attendance, Exceptions, Sessions, Settings, Fives, Questions, Answers, Gifts, Rsvp and Guesses.
 7. **Deploy → New deployment →** gear icon **→ Web app**:
    - Execute as: **Me**
    - Who has access: **Anyone**
@@ -60,7 +60,7 @@ Open http://localhost:8080. The server also prints a `http://192.168.x.x:8080` a
 - **Absences before launch:** `setup` sets "Count absences from" to the launch day, so earlier Mondays and Wednesdays don't count as absent. The lead can change this date in Office rules.
 
 ## Changing the backend later
-After you paste a new `Code.gs` into Apps Script, go to **Deploy → Manage deployments →** pencil icon **→ Version: New version → Deploy**. This keeps the same URL. If you click "New deployment" instead, you get a new URL and must paste it into `index.html` again.
+After you paste a new `Code.gs` into Apps Script, go to **Deploy → Manage deployments →** pencil icon **→ Version: New version → Deploy**. This keeps the same URL. If you click "New deployment" instead, you get a new URL and must paste it into `index.html` again. If a new version needs a new tab (for example Guesses, for the crowd guess), it is created automatically on the first request; you don't need to run setup() again.
 
 You don't need to run `setup` again: on the first request after a new version, the backend labels any new Sheet columns and moves settings that are still at an **old default** to the new default (for example grace 15 → 30). Anything Ahmed changed is kept. (`setup` is still safe to re-run if you like.)
 

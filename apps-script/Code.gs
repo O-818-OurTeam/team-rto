@@ -20,8 +20,9 @@ const DEFAULT_OFFICES = [
 const DEFAULTS_VERSION = "3"; // bump when the defaults below change, so existing sheets pick them up once
 const DEFAULT_SETTINGS = { start: "10:30", end: "17:00", grace: "30", workdays: "1,3", quizDays: "1,3", // office + tech question on Mon & Wed
   geoOn: "1", geoRadius: "500", geoHome: "vhub2", offices: JSON.stringify(DEFAULT_OFFICES) };
-const EX_TYPES = ["leave", "sick", "remote", "trip", "perm", "holiday", "office"];
-const EX_SELF = ["leave", "perm", "sick", "remote", "office"]; // what members may add for themselves
+const EX_TYPES = ["leave", "sick", "remote", "trip", "perm", "holiday", "office", "extra"];
+const EX_SELF = ["leave", "perm", "sick", "remote", "office", "extra"]; // what members may add for themselves
+// "extra" = a planned office day outside the usual office days (a visit, or just because). It's a bonus: never counted as absent.
 const EXCUSED = ["leave", "sick", "remote", "trip", "holiday"]; // a missed office day with one of these isn't "absent"
 const GEO_RADIUS = 500;      // default office circle, metres
 const GEO_MAX_SLACK = 150;   // at most this much GPS inaccuracy is forgiven
@@ -39,9 +40,13 @@ const TABLES = {
   Questions: ["topic", "question", "a", "b", "c", "d", "answer", "explain", "discuss", "intro", "link"],
   Answers: ["date", "memberId", "choice", "correct"],
   Gifts: ["month", "memberId", "givenBy", "givenAt"],
-  Rsvp: ["date", "memberId", "kind"] // who joins breakfast / coffee on the roof
+  Rsvp: ["date", "memberId", "kind"], // who joins breakfast / coffee on the roof
+  Guesses: ["date", "memberId", "guess"] // crowd guess: how many people come in on that office day
 };
 const RSVP_KINDS = ["breakfast", "coffee"];
+// Lunch roulette: one shared list of places for the whole team (anyone can edit it), kept in Settings.
+const DEFAULT_LUNCH = ["Koshary 🍝", "Shawarma 🌯", "Pizza 🍕", "Burgers 🍔", "Feteer 🥞", "Grilled chicken 🍗", "Foul & ta'meya 🧆", "Sushi 🍣"];
+const LUNCH_MAX = 16, LUNCH_NAME_MAX = 30;
 
 /* ---------------- entry points ---------------- */
 
@@ -341,6 +346,48 @@ const ACTIONS = {
     return state_(me, req.day);
   },
 
+  // Crowd guess for the next office day. You can change it until that day starts.
+  guess: function (req) {
+    const me = auth_(req), today = today_();
+    const target = nextOfficeDay_(today, settings_(), readAll_("Exceptions"));
+    if (!target) throw err_("noOfficeDays");
+    if (req.date && String(req.date) !== target) throw err_("guessMoved"); // the page was showing an older day
+    const max = readAll_("Members").filter(function (m) { return m.active === "yes"; }).length;
+    const n = Number(req.n);
+    if (req.n === "" || req.n == null || !isFinite(n) || n < 0 || n > max || Math.floor(n) !== n) throw err_("badGuess", max);
+    const cur = readAll_("Guesses").filter(function (g) { return g.date === target && g.memberId === me.id; })[0];
+    if (cur) { cur.guess = String(n); save_("Guesses", cur); }
+    else append_("Guesses", { date: target, memberId: me.id, guess: String(n) });
+    return state_(me, req.day);
+  },
+
+  // Add or remove a place on the team's lunch wheel.
+  lunchPlace: function (req) {
+    const me = auth_(req);
+    const name = String(req.name || "").trim().replace(/\s+/g, " ");
+    if (!name) throw err_("lunchName");
+    let list = lunchPlaces_();
+    if (req.remove) {
+      list = list.filter(function (p) { return p !== name; });
+    } else {
+      if (name.length > LUNCH_NAME_MAX) throw err_("lunchLong", LUNCH_NAME_MAX);
+      if (list.some(function (p) { return p.toLowerCase() === name.toLowerCase(); })) throw err_("lunchDup");
+      if (list.length >= LUNCH_MAX) throw err_("lunchFull", LUNCH_MAX);
+      list.push(name);
+    }
+    setSetting_("lunchPlaces", JSON.stringify(list));
+    return state_(me, req.day);
+  },
+
+  // The server spins, so everyone sees the same answer. Spinning again replaces today's pick.
+  spinLunch: function (req) {
+    const me = auth_(req), list = lunchPlaces_();
+    if (list.length < 2) throw err_("lunchFew");
+    const place = list[Math.floor(Math.random() * list.length)];
+    setSetting_("lunchPick", JSON.stringify({ date: today_(), place: place, by: me.id, at: now_() }));
+    return Object.assign(state_(me, req.day), { place: place });
+  },
+
   /* ----- lead only ----- */
 
   giftCoffee: function (req) {
@@ -463,8 +510,8 @@ const ACTIONS = {
     if (!isDate_(from) || !isDate_(to)) throw err_("badDates");
     if (to < from) throw err_("endBeforeStart");
     let site = "";
+    if (req.type === "extra" && memberId === "all") throw err_("extraForOne");
     if (req.type === "office") {
-      if (memberId === "all") throw err_("officeForOne");
       site = String(req.site || "");
       if (!settings_().geo.offices.some(function (o) { return o.id === site; })) throw err_("pickOffice");
     }
@@ -539,6 +586,9 @@ function state_(me, day) {
     quiz: quizInfo_(me, today, qs),
     quizOn: qs.length > 0 && settings_().quizDays.length > 0,
     social: social_(),
+    guess: guessInfo_(me, members, attRaw, exRaw, today),
+    lunch: lunch_(today),
+    breakfasts: readAll_("Rsvp").filter(function (r) { return r.memberId === me.id && r.kind === "breakfast" && r.date <= today; }).length,
     answers: answers,
     gifts: gifts,
     fullHouses: fullHouses_(members, attRaw, exRaw)
@@ -560,6 +610,92 @@ function social_() {
   const date = socialDate_(), rows = readAll_("Rsvp").filter(function (r) { return r.date === date; });
   const who = function (k) { return rows.filter(function (r) { return r.kind === k; }).map(function (r) { return r.memberId; }); };
   return { date: date, breakfast: who("breakfast"), coffee: who("coffee") };
+}
+
+/* ---------------- crowd guess ---------------- */
+
+function holidayAll_(exAll, d) {
+  return exAll.some(function (x) { return x.memberId === "all" && x.type === "holiday" && x.from <= d && d <= (x.to || x.from); });
+}
+
+// The next office day after today (public holidays skipped), or "" if no office days are set.
+function nextOfficeDay_(today, s, exAll) {
+  if (!s.workdays.length) return "";
+  const d = new Date(Date.parse(today + "T12:00:00Z"));
+  for (let i = 0; i < 60; i++) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const ds = d.toISOString().slice(0, 10);
+    if (s.workdays.indexOf(d.getUTCDay()) >= 0 && !holidayAll_(exAll, ds)) return ds;
+  }
+  return "";
+}
+
+// How many current members checked in on a day
+function headcount_(att, members, date) {
+  const ids = {}, seen = {};
+  members.forEach(function (m) { ids[m.id] = true; });
+  att.forEach(function (a) { if (a.date === date && a.in && ids[a.memberId]) seen[a.memberId] = true; });
+  return Object.keys(seen).length;
+}
+
+// Finished guess days (dates before the given day), oldest first: the real headcount and who was closest (ties all win).
+function guessResults_(guesses, att, members, before) {
+  const ids = {}, byDate = {};
+  members.forEach(function (m) { ids[m.id] = true; });
+  guesses.forEach(function (g) {
+    if (g.date < before && ids[g.memberId] && g.guess !== "") (byDate[g.date] = byDate[g.date] || []).push(g);
+  });
+  return Object.keys(byDate).sort().map(function (date) {
+    const actual = headcount_(att, members, date), list = byDate[date];
+    const best = Math.min.apply(null, list.map(function (g) { return Math.abs(Number(g.guess) - actual); }));
+    return { date: date, actual: actual, count: list.length,
+      winners: list.filter(function (g) { return Math.abs(Number(g.guess) - actual) === best; })
+        .map(function (g) { return { id: g.memberId, guess: Number(g.guess) }; }) };
+  });
+}
+
+function guessInfo_(me, members, att, exAll, today) {
+  const target = nextOfficeDay_(today, settings_(), exAll);
+  const all = readAll_("Guesses");
+  const mineOn = function (d) {
+    const g = all.filter(function (x) { return x.date === d && x.memberId === me.id; })[0];
+    return g ? Number(g.guess) : null;
+  };
+  const results = guessResults_(all, att, members, today);
+  const last = results.length ? results[results.length - 1] : null;
+  const todays = all.filter(function (g) { return g.date === today; });
+  return {
+    target: target,
+    max: members.length,
+    mine: target ? mineOn(target) : null,
+    count: target ? all.filter(function (g) { return g.date === target; }).length : 0,
+    live: todays.length ? { mine: mineOn(today), count: todays.length, sofar: headcount_(att, members, today) } : null,
+    last: last ? { date: last.date, actual: last.actual, count: last.count, winners: last.winners, mine: mineOn(last.date) } : null,
+    wins: results.filter(function (r) { return r.winners.some(function (w) { return w.id === me.id; }); }).length
+  };
+}
+
+/* ---------------- lunch roulette ---------------- */
+
+function setting_(key) {
+  const r = readAll_("Settings").filter(function (x) { return x.key === key; })[0];
+  return r ? r.value : null;
+}
+
+function lunchPlaces_() {
+  const v = setting_("lunchPlaces");
+  if (v == null || v === "") return DEFAULT_LUNCH.slice();
+  try {
+    const list = JSON.parse(v);
+    if (Array.isArray(list)) return list.map(function (p) { return String(p); }).filter(function (p) { return p; });
+  } catch (e) { /* edited by hand: fall back */ }
+  return DEFAULT_LUNCH.slice();
+}
+
+function lunch_(today) {
+  let pick = null;
+  try { pick = JSON.parse(setting_("lunchPick") || "null"); } catch (e) { pick = null; }
+  return { places: lunchPlaces_(), pick: pick && pick.date === today ? pick : null };
 }
 
 /* ---------------- quiz, full houses, monthly report ---------------- */
@@ -663,6 +799,12 @@ function report_(month, me) {
   const myMoods = mine.filter(function (a) { return a.mood; }).map(function (a) { return a.mood; });
   const mp = per.filter(function (p) { return p.id === me.id; })[0] || {};
   const days = Object.keys(byDay);
+  // Crowd guess wins this month
+  const gRes = guessResults_(readAll_("Guesses"), readAll_("Attendance"), members, today)
+    .filter(function (r) { return r.date.slice(0, 7) === month; });
+  const wins = {};
+  gRes.forEach(function (r) { r.winners.forEach(function (w) { wins[w.id] = (wins[w.id] || 0) + 1; }); });
+  const topWins = Math.max.apply(null, [0].concat(Object.keys(wins).map(function (k) { return wins[k]; })));
   return {
     month: month,
     done: month < today.slice(0, 7),
@@ -679,7 +821,10 @@ function report_(month, me) {
       quizRight: answers.filter(function (a) { return a.correct === "yes"; }).length,
       champions: per.filter(function (p) { return p.champion; }).length,
       coffeeGiven: gifts.length > 0,
-      birthdays: members.filter(function (m) { return m.birthday && m.birthday.slice(0, 2) === month.slice(5, 7); }).map(function (m) { return m.name.split(" ")[0]; })
+      birthdays: members.filter(function (m) { return m.birthday && m.birthday.slice(0, 2) === month.slice(5, 7); }).map(function (m) { return m.name.split(" ")[0]; }),
+      guessDays: gRes.length,
+      oracleWins: topWins,
+      oracles: topWins ? members.filter(function (m) { return wins[m.id] === topWins; }).map(function (m) { return m.name.split(" ")[0]; }) : []
     },
     me: {
       visits: mine.length,
@@ -688,7 +833,8 @@ function report_(month, me) {
       fivesGiven: fives.filter(function (f) { return f.from === me.id; }).length,
       fivesReceived: fives.filter(function (f) { return f.to === me.id; }).length,
       quizRight: mp.quizRight || 0, quizNeeded: mp.quizNeeded || 0,
-      missed: mp.missed || 0, noOut: mp.noOut || 0, champion: !!mp.champion, given: !!mp.given
+      missed: mp.missed || 0, noOut: mp.noOut || 0, champion: !!mp.champion, given: !!mp.given,
+      guessWins: wins[me.id] || 0
     },
     coffee: isLead ? per.filter(function (p) { return p.id !== me.id; }) : undefined
   };
@@ -943,7 +1089,14 @@ const SHEETS_ = {};
 
 function sheet_(name) {
   if (!SHEETS_[name]) {
-    const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+    const book = SpreadsheetApp.getActiveSpreadsheet();
+    let s = book.getSheetByName(name);
+    if (!s && TABLES[name]) { // a tab added by a newer version: create it, so redeploying is all it takes
+      s = book.insertSheet(name);
+      s.getRange(1, 1, s.getMaxRows(), TABLES[name].length).setNumberFormat("@");
+      s.getRange(1, 1, 1, TABLES[name].length).setValues([TABLES[name]]).setFontWeight("bold");
+      s.setFrozenRows(1);
+    }
     if (!s) throw err_("sheetMissing", name);
     SHEETS_[name] = s;
   }

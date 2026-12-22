@@ -139,6 +139,31 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
 .copyBtn code{font:12px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere;font-weight:400}
 #autoReset{font-size:14px}
 .geoNote{text-align:center;color:var(--muted);margin-top:-4px}
+.shift{display:grid;gap:4px}
+.shift .bar{position:relative;height:12px;border-radius:99px;background:var(--off);margin:14px 10px 2px}
+.shift .bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--ok));transition:width .6s}
+:root[dir="rtl"] .shift .bar i{background:linear-gradient(270deg,var(--accent),var(--ok))}
+.shift.full .bar i{background:var(--ok)}
+.shift .runner{position:absolute;top:50%;inset-inline-start:0;transform:translate(-50%,-62%) scaleX(-1);font-size:22px;line-height:1;transition:inset-inline-start .6s}
+:root[dir="rtl"] .shift .runner{transform:translate(50%,-62%)}
+.stepper{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}
+.stepper .num{font:700 30px/1 var(--mono);min-width:2.2ch;text-align:center;direction:ltr}
+.stepper button.round{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:22px;line-height:1}
+.lunchPick{font-size:18px;font-weight:700;margin:2px 0;overflow-wrap:anywhere}
+.places{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.place{display:inline-flex;align-items:center;gap:2px;max-width:100%;border:1px solid var(--line);border-radius:999px;padding-block:2px;padding-inline:10px 2px;font-size:13px;background:var(--bg)}
+.place span{overflow-wrap:anywhere}
+.place button{border:0;background:none;min-height:32px;min-width:32px;padding:0;font-size:13px;color:var(--muted);border-radius:50%}
+.addRow{display:flex;gap:8px}.addRow input{flex:1 1 auto;width:0}
+details.edit>summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:14px;padding:8px 0;min-height:36px}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.badge{border:1px solid var(--line);border-radius:12px;padding:12px 10px;display:grid;gap:4px;align-content:start;background:var(--bg);text-align:center}
+.badge .be{font-size:34px;line-height:1.1}
+.badge b{font-size:14px}
+.badge .bd{font-size:12px;color:var(--muted);line-height:1.35}
+.badge .bc{font:600 12px var(--mono);color:var(--accent);direction:ltr}
+.badge.locked .be{filter:grayscale(1);opacity:.4}
+.badge.locked b,.badge.locked .bc{color:var(--muted)}
 .geoNote.ok{color:var(--in)}
 .offList{display:flex;flex-direction:column;gap:8px}
 .offRow{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:10px}
@@ -286,8 +311,8 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
 }
 @media (min-width:960px){
   #v-today{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px}
-  #v-today>.mecard,#v-today>#socialPanel,#v-today>#quizPanel{grid-column:1}
-  #v-today>.boardPanel{grid-column:2;grid-row:1 / span 3;position:sticky;top:16px}
+  #v-today>.mecard,#v-today>#socialPanel,#v-today>#guessPanel,#v-today>#lunchPanel,#v-today>#quizPanel{grid-column:1}
+  #v-today>.boardPanel{grid-column:2;grid-row:1 / span 5;position:sticky;top:16px}
   #v-history{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px}
   #v-history>.span2{grid-column:1 / -1}
 }
@@ -368,6 +393,11 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
       <div class="banner fest row between nowrap" id="bdAsk" hidden><span data-i="bd.ask"></span><span class="row nowrap"><a href="#history" class="link" id="bdAskGo" data-i="bd.askGo"></a><button type="button" class="link" id="bdAskX" data-i-aria="close">✕</button></span></div>
       <div class="status"><span class="dot" id="myDot"></span><span id="myStatus"></span></div>
       <div class="muted small" id="perks" hidden></div>
+      <div class="shift" id="shift" hidden>
+        <div class="bar" aria-hidden="true"><i id="shiftBar"></i><span class="runner" id="shiftRun"></span></div>
+        <div class="row between small"><b id="shiftTxt" aria-live="polite"></b><span class="muted" id="shiftEta"></span></div>
+        <div class="muted small" id="shiftJoke"></div>
+      </div>
       <button class="pri big" id="punch"></button>
       <div class="geoNote small" id="geoNote" hidden><span id="geoTxt"></span> <button type="button" class="link" id="geoRetry" data-i="geo.retry" hidden></button><button type="button" class="link" id="geoOther" hidden></button></div>
       <div class="geoNote ok small" id="autoNote" hidden><span id="autoTxt"></span> <button type="button" class="link" id="autoUndo" data-i="auto.undo"></button></div>
@@ -386,6 +416,8 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
       </form>
     </div>
     <div class="panel" id="socialPanel" hidden></div>
+    <div class="panel" id="guessPanel" hidden></div>
+    <div class="panel" id="lunchPanel" hidden></div>
     <div class="panel quiz" id="quizPanel" hidden></div>
     <div class="panel boardPanel">
       <div class="row between" style="margin-bottom:4px">
@@ -407,6 +439,10 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
       <button class="pri" id="wrapBtn" data-i="open">Open</button>
     </div>
     <div class="tiles span2" id="hTiles"></div>
+    <div class="panel span2"><h2 data-i="badge.title"></h2>
+      <p class="muted small" style="margin:0 0 12px" data-i="badge.desc"></p>
+      <div class="badges" id="badges"></div>
+    </div>
     <div class="panel span2"><h2 data-i="myDays"></h2><div class="scroll"><table id="hTable"></table></div></div>
     <div class="panel"><h2 data-i="fixDay"></h2>
       <form id="hForm" class="form">
@@ -460,6 +496,9 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
         <details><summary data-i="auto.android"></summary><ol id="autoAndroid"></ol></details>
         <button type="button" class="link" id="autoReset" data-i="auto.reset"></button>
       </div>
+    </div>
+    <div class="panel" id="notifPanel"><h2 data-i="notif.title"></h2>
+      <label class="chkRow"><input type="checkbox" id="notifOn"><span><span data-i="notif.on"></span><span class="muted small" style="display:block;margin-top:2px" id="notifHint"></span></span></label>
     </div>
     <div class="panel"><h2 data-i="avatar.title"></h2>
       <p class="muted small" style="margin:0 0 10px" data-i="avatar.desc"></p>
@@ -613,7 +652,7 @@ function only(id){document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function fill(sel,opts){const v=sel.value;sel.replaceChildren(...opts.map(([val,txt])=>{const o=el("option",null,txt);o.value=val;return o}));if(opts.some(o=>o[0]===v))sel.value=v}
 const pick=a=>a[Math.random()*a.length|0];
-const TYPE_KEYS=["leave","sick","remote","trip","perm","holiday","office"];
+const TYPE_KEYS=["leave","sick","remote","trip","perm","holiday","office","extra"];
 const typeName=k=>t("type."+k);
 const exLabel=x=>x.type==="office"?t("type.officeAt",{o:officeName(x.site)}):typeName(x.type);
 function siteSelect(typeSel,siteL,siteSel){
@@ -823,24 +862,62 @@ async function run(btn,fn,errEl){
 }
 function saveSnap(j){try{const c=Object.assign({},j);delete c.token;delete c.fivesNew;delete c.wishesNew;localStorage.setItem(SNAP,JSON.stringify(c))}catch(e){}}
 function loadSnap(){try{return JSON.parse(localStorage.getItem(SNAP)||"null")}catch(e){return null}}
-function update(j){S.data=j;S.day=j.day;S.rep={};S._ia=null;saveSnap(j);render();notifyFives(j)}
+function update(j){S.data=j;S.day=j.day;S.rep={};S._ia=null;S.lastSync=Date.now();saveSnap(j);render();notifyFives(j)}
 // Show the change on screen immediately and save it in the background.
 // If the server says no, show why and re-sync with what the server has.
 function optimistic(mutate,action,data){
   const seq=++S.seq;
-  mutate(S.data);S._ia=null;S.rep={};render();
-  return api(action,data).then(j=>{if(seq===S.seq)update(j)})
-    .catch(e=>{if(e.auth)return;toast(e.message);api("state").then(j=>{if(seq===S.seq)update(j)}).catch(()=>{})});
+  mutate(S.data);S._ia=null;S.rep={};render();S.inflight=(S.inflight||0)+1;
+  return api(action,data).then(j=>{if(seq===S.seq)update(j);else notifyFives(j)})
+    .catch(e=>{if(e.auth)return;toast(e.message);api("state").then(j=>{if(seq===S.seq)update(j)}).catch(()=>{})})
+    .finally(()=>{S.inflight--});
 }
 function notifyFives(j){
   const w=j.wishesNew||[];
-  if(w.length)setTimeout(()=>{const txt=t("wish.new",{l:namesOf(w)});
+  if(w.length)setTimeout(()=>{const txt=t("wish.new",{l:namesOf(w)});sysNotify(txt,"wish");
     if(!$("v-today").hidden){Mascot.act("happy",txt,3200);confetti(Mascot.el());setTimeout(()=>confetti(Mascot.el()),700)}else toast(txt);chime("in")},(j.fivesNew||[]).length?3000:400);
   const ids=j.fivesNew||[];if(!ids.length)return;
   const names=[...new Set(ids.map(id=>firstName((j.members.find(m=>m.id===id)||{}).name||t("someone"))))];
   const txt=pick(lines("five")).replace("{n}",names.join(t("and")));
-  setTimeout(()=>{if(!$("v-today").hidden){Mascot.act("happy",txt,2400);confetti(Mascot.el())}else toast(txt);chime("in")},400);
+  setTimeout(()=>{sysNotify(txt,"five");if(!$("v-today").hidden){Mascot.act("happy",txt,2400);confetti(Mascot.el())}else toast(txt);chime("in")},400);
 }
+/* ---------- phone notifications (opt-in) ----------
+ * Shown only while the app is in the background; on screen, Clocky says it instead.
+ * The app has to be open (or in the background) to hear about new high-fives: there is no push server. */
+function notifOK(){return "Notification" in window&&Notification.permission==="granted"&&lsGet().notif===1}
+function showNote(body,tag){
+  const o={body,tag:"rto-"+tag,renotify:true,icon:"icon.svg"};
+  const sw=navigator.serviceWorker?navigator.serviceWorker.getRegistration():Promise.resolve(null);
+  sw.then(r=>r?r.showNotification(t("appName"),o):new Notification(t("appName"),o)).catch(()=>{});
+}
+function sysNotify(body,tag){if(notifOK()&&document.hidden)showNote(body,tag)}
+function paintNotif(){
+  const sup="Notification" in window,cb=$("notifOn"),ios=/iP(hone|ad|od)/.test(navigator.userAgent);
+  cb.disabled=!sup;cb.checked=notifOK();
+  $("notifHint").textContent=!sup?t(ios?"notif.ios":"notif.unsupported"):Notification.permission==="denied"?t("notif.blocked"):t("notif.hint");
+}
+$("notifOn").onchange=e=>{
+  if(!e.target.checked){const o=lsGet();delete o.notif;lsSet(o);paintNotif();return}
+  const r=Notification.requestPermission();
+  (r&&r.then?r:Promise.resolve(Notification.permission)).then(p=>{
+    if(p==="granted"){const o=lsGet();o.notif=1;lsSet(o);showNote(t("notif.test"),"test")}else toast(t("notif.blocked"));
+    paintNotif()});
+};
+// Refresh in the background so new high-fives arrive without reopening the app:
+// every 2 minutes on the Today screen, every minute while hidden if notifications are on.
+function sync(){
+  if(!S.data||!S.token||S.busy||S.inflight)return;
+  const typing=()=>{const a=document.activeElement;return !document.hidden&&!!a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)}; // don't redraw under someone typing
+  if(typing())return;
+  const seq=S.seq;S.lastSync=Date.now();
+  api("state").then(j=>{if(!S.data)return;
+    if(seq===S.seq&&!S.busy&&!S.inflight&&!typing())update(j);
+    else{notifyFives(j);S.lastSync=0}}).catch(()=>{}); // new high-fives are handed out once: show them even if the screen isn't redrawn
+}
+setInterval(()=>{
+  if(!S.data||$("v-today").hidden||(document.hidden&&!notifOK()))return;
+  if(Date.now()-(S.lastSync||0)>=(document.hidden?60000:120000))sync();
+},20000);
 
 /* ---------- login ---------- */
 function showLogin(msg){
@@ -1064,7 +1141,8 @@ function geoFor(date){
   if(G.pos&&Date.now()-G.pos.at<60000)return Promise.resolve({lat:G.pos.lat,lng:G.pos.lng,acc:G.pos.acc});
   return new Promise(res=>navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy||0}),()=>res(null),{enableHighAccuracy:true,maximumAge:30000,timeout:15000}));
 }
-document.addEventListener("visibilitychange",()=>{if(document.hidden)geoStop();else if(S.data&&!$("v-today").hidden)paintPunch()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){geoStop();return}
+  if(S.data&&!$("v-today").hidden){paintPunch();if(Date.now()-(S.lastSync||0)>60000)sync()}});
 
 /* ---------- today ---------- */
 function tick(){$("now").textContent=hm(new Date())}
@@ -1076,6 +1154,7 @@ function dayStatus(id,date){
     return {dot:x.out?"out":(late&&isLead()?"late":"in"),text:x.out?`${x.in} – ${x.out}`:t("inSince",{t:x.in}),late,inside:!x.out,came:true};
   }
   for(const k of ["holiday","leave","sick","remote","trip"])if(ex.includes(k))return {dot:k,text:typeName(k),excused:true};
+  if(!work&&ex.includes("extra")&&date>=S.data.today)return {dot:"",text:t("extraPlanned")};
   if(!work)return {dot:"none",text:"—"};
   if(date===S.data.today)return {dot:"",text:t("notInYet")};
   if(!counts(date))return {dot:"none",text:"—"};
@@ -1087,9 +1166,11 @@ function renderToday(){
   tick();$("todayLbl").textContent=dayName(today,true);
   $("hero").dataset.sky=sky();
   dress(Mascot.el(),today,myBday);
-  const off=!isOfficeDay(today);
-  $("offNote").hidden=!off;
-  if(off)$("offNote").textContent=t("offDay",{days:officeDaysText()});
+  const xtra=S.data.exceptions.filter(e=>e.type==="extra"&&e.memberId===me.id&&e.from<=today&&today<=(e.to||e.from)).pop();
+  const off=!isOfficeDay(today)&&!xtra;
+  $("offNote").hidden=isOfficeDay(today)||!!(xtra&&x.in);
+  if(xtra)$("offNote").textContent=t("extraToday",{n:xtra.note?" ("+xtra.note+")":""});
+  else if(off)$("offNote").textContent=t("offDay",{days:officeDaysText()});
 
   // birthdays, Eid, Ramadan iftar countdown
   const fest=[],others=d.members.filter(p=>bdayOn(p,today)&&p.id!==me.id);
@@ -1122,6 +1203,33 @@ function paintPunch(){
     if(gate&&G.st!=="ok"){if(G.st==="ask")geoStart(true);return}
     if(Date.now()-S.punchAt<1500)return; // ignore an accidental double tap
     punchNow(kind,gate,false)};
+  paintShift();
+}
+/* ---------- 8-hour countdown: a bar with a runner that gets faster as the day goes ---------- */
+const SHIFT_MIN=480,SHIFT_E=["🐌","🐢","🚶","🏃","🚴","🏎️","🏖️"];
+function hmTxt(m){m=Math.max(0,Math.round(m));return t("shift.hm",{h:Math.floor(m/60),m:m%60})}
+function paintShift(){
+  if(!S.data)return;
+  const d=S.data,x=rec(d.me.id,d.today)||{},a=toMin(x.in),box=$("shift");
+  if(a==null){box.hidden=true;S.shiftPrev=null;return}
+  const now=new Date(),w=Math.max(0,(x.out?toMin(x.out):now.getHours()*60+now.getMinutes())-a),p=Math.min(1,w/SHIFT_MIN);
+  const stage=w>=SHIFT_MIN?6:p<.1?0:p<.25?1:p<.5?2:p<.75?3:p<.9?4:5;
+  box.hidden=false;box.classList.toggle("full",w>=SHIFT_MIN);
+  $("shiftBar").style.width=p*100+"%";
+  const run=$("shiftRun");run.style.insetInlineStart=p*100+"%";run.textContent=SHIFT_E[stage];
+  let main,eta="";
+  if(x.out)main=w>=SHIFT_MIN?t("shift.doneFull",{d:hmTxt(w)}):t("shift.doneShort",{d:hmTxt(w),s:hmTxt(SHIFT_MIN-w)});
+  else if(w<SHIFT_MIN){main=t("shift.left",{d:hmTxt(SHIFT_MIN-w)});eta=t("shift.eta",{t:fmt((a+SHIFT_MIN)%1440)})}
+  else main=t("shift.over",{d:hmTxt(w-SHIFT_MIN)});
+  $("shiftTxt").textContent=main;$("shiftEta").textContent=eta;
+  const key=[d.today,stage,LANG,!!x.out].join("|"); // a new joke only when the stage changes
+  if(S.shiftKey!==key){S.shiftKey=key;$("shiftJoke").textContent=x.out?"":pick(lines("shift"+stage))}
+  // Crossed 8 hours while the app was open: celebrate once
+  if(!x.out&&w>=SHIFT_MIN&&S.shiftPrev!=null&&S.shiftPrev<SHIFT_MIN){const o=lsGet();
+    if(o.ding!==d.today){o.ding=d.today;lsSet(o);const txt=t("shift.ding");
+      if(!$("v-today").hidden&&!document.hidden){Mascot.act("happy",txt,3200);confetti(Mascot.el())}
+      chime("in");sysNotify(txt,"shift")}}
+  S.shiftPrev=x.out?null:w;
 }
 function punchNow(kind,gate,auto){
   const d=S.data,today=d.today,me=d.me,meM=d.members.find(p=>p.id===me.id)||{},myBday=bdayOn(meM,today);
@@ -1158,7 +1266,10 @@ function renderTodayRest(d,today,me,x,myBday,ssn,off){
     return b}));
 
   renderSocial();
+  renderGuess();
+  renderLunch();
   renderQuiz();
+  checkBadges();
 
   // team board for the selected day
   const day=S.day;
@@ -1228,6 +1339,130 @@ function renderSocial(){
   });
 }
 
+/* ---------- crowd guess: how many will come in on the next office day? ---------- */
+function daysAgo(ds){return Math.round((parseD(S.data.today)-parseD(ds))/864e5)}
+function renderGuess(){
+  const g=S.data.guess,p=$("guessPanel");
+  if(!g||!g.target){p.hidden=true;return}
+  p.hidden=false;p.replaceChildren(el("h2",null,t("guess.title")));
+  const byId=id=>S.data.members.find(m=>m.id===id),me=S.data.me.id;
+  // the last finished day (within two weeks)
+  if(g.last&&daysAgo(g.last.date)<=14){
+    const won=g.last.winners.some(w=>w.id===me);
+    const ws=g.last.winners.map(w=>{const m=byId(w.id);return (m?firstName(m.name):t("someone"))+" ("+w.guess+")"}).join(t("and"));
+    const line=el("div","small",t("guess.last",{d:dayName(g.last.date),n:g.last.actual})+" "+(won?t("guess.youWon"):t("guess.winners",{w:ws})+(g.last.mine!=null?" "+t("guess.yours",{n:g.last.mine}):"")));
+    line.dir="auto";p.append(line);
+  }
+  if(g.live)p.append(el("div","small muted",g.live.mine!=null?t("guess.live",{n:g.live.sofar,m:g.live.mine}):t("guess.liveNo",{n:g.live.sofar})));
+  const q=el("div",null,t("guess.q",{n:g.max,d:dayName(g.target,true)}));q.style.cssText="font-weight:600;margin-top:10px";p.append(q);
+  // the number being picked survives re-renders, until the target day changes
+  if(!S.guess||S.guess.target!==g.target)S.guess={target:g.target,val:g.mine!=null?g.mine:g.last?g.last.actual:Math.round(g.max/2)};
+  const v=Math.max(0,Math.min(g.max,S.guess.val));S.guess.val=v;
+  const box=el("div","stepper"),num=el("span","num",String(v));num.setAttribute("aria-live","polite");
+  const less=el("button","round","−"),more=el("button","round","+");less.type=more.type="button";
+  less.setAttribute("aria-label",t("guess.less"));more.setAttribute("aria-label",t("guess.more"));
+  less.disabled=v<=0;more.disabled=v>=g.max;
+  const same=g.mine===v,save=el("button",same?"":"pri",same?t("guess.saved"):t(g.mine==null?"guess.save":"guess.change"));save.type="button";save.disabled=same;
+  less.onclick=()=>{S.guess.val=v-1;renderGuess()};more.onclick=()=>{S.guess.val=v+1;renderGuess()};
+  save.onclick=()=>{const first=g.mine==null;
+    optimistic(dd=>{if(dd.guess){dd.guess.mine=v;if(first)dd.guess.count++}},"guess",{n:v,date:g.target});
+    Mascot.act("happy",pick(lines("guess")).replace("{n}",v),1800)};
+  box.append(less,num,more,save);p.append(box);
+  const foot=el("div","muted small",(g.mine!=null?t("guess.mine",{n:g.mine})+" ":"")+tn("guess.count",g.count));p.append(foot);
+}
+
+/* ---------- lunch roulette: a shared wheel of places, the server picks ---------- */
+function renderLunch(){
+  const lu=S.data.lunch,p=$("lunchPanel");
+  if(!lu){p.hidden=true;return}
+  p.hidden=false;p.replaceChildren(el("h2",null,t("lunch.title")));
+  const pk=lu.pick,places=lu.places||[];
+  if(pk){const by=S.data.members.find(m=>m.id===pk.by),r=el("div","lunchPick",t("lunch.today",{p:pk.place}));r.dir="auto";
+    p.append(r,el("div","muted small",t("lunch.by",{n:by?firstName(by.name):t("someone"),t:pk.at})))}
+  else p.append(el("div","muted small",t("lunch.none")));
+  const spin=el("button","pri",t(pk?"lunch.again":"lunch.spin"));spin.type="button";spin.style.marginTop="10px";
+  spin.disabled=places.length<2;spin.onclick=()=>lunchWheel(places);p.append(spin);
+  if(places.length<2)p.append(el("div","muted small",t("lunch.few")));
+  // edit the list (anyone on the team)
+  const det=el("details","edit");det.open=!!S.lunchOpen;det.ontoggle=()=>{S.lunchOpen=det.open};
+  det.append(el("summary",null,t("lunch.edit",{n:places.length})));
+  const chips=el("div","places");
+  places.forEach(pl=>{const c=el("span","place"),s=el("span",null,pl),x=el("button",null,"✕");s.dir="auto";x.type="button";
+    x.setAttribute("aria-label",t("lunch.remove",{p:pl}));x.title=x.getAttribute("aria-label");
+    x.onclick=()=>{optimistic(dd=>{dd.lunch.places=dd.lunch.places.filter(z=>z!==pl)},"lunchPlace",{name:pl,remove:true});toast(t("lunch.removed",{p:pl}))};
+    c.append(s,x);chips.append(c)});
+  const f=el("form","addRow"),inp=el("input"),add=el("button","sm",t("lunch.add"));
+  inp.maxLength=30;inp.placeholder=t("lunch.ph");inp.setAttribute("aria-label",t("lunch.ph"));inp.dir="auto";inp.enterKeyHint="done";
+  f.onsubmit=e=>{e.preventDefault();const v=inp.value.trim().replace(/\s+/g," ");if(!v)return;
+    if(places.some(z=>z.toLowerCase()===v.toLowerCase()))return toast(t("err.lunchDup"));
+    optimistic(dd=>{dd.lunch.places=dd.lunch.places.concat(v)},"lunchPlace",{name:v});toast(t("lunch.added",{p:v}))};
+  f.append(inp,add);det.append(chips,f);p.append(det);
+}
+const shortLbl=(s,n)=>{const a=Array.from(String(s));return a.length>n?a.slice(0,n-1).join("")+"…":a.join("")}; // never cuts an emoji in half
+function lunchWheel(places){
+  const n=places.length,seg=360/n,secs=matchMedia("(prefers-reduced-motion: reduce)").matches?1:5;
+  const svg=wheelSVG(places.map(p=>shortLbl(p,12)),"🍽️");
+  const ov=el("div","wheelWrap"),box=el("div","panel wheelBox"),stage=el("div","wheelStage"),res=el("div","wheelRes",t("lunch.ready",{n}));
+  ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-label",t("lunch.title"));res.setAttribute("aria-live","polite");res.dir="auto";
+  stage.append(el("div","wheelPtr","▼"),svg);
+  const go=el("button","pri big",t("lunch.go")),close=el("button",null,t("spin.close"));go.type=close.type="button";
+  const acts=el("div","row");acts.style.justifyContent="center";acts.append(go,close);
+  box.append(el("h2",null,t("lunch.title")),stage,res,acts);ov.append(box);document.body.append(ov);go.focus();
+  let rot=0;
+  close.onclick=()=>ov.remove();
+  go.onclick=async()=>{
+    go.disabled=close.disabled=true;res.textContent="…";
+    let j;
+    try{j=await api("spinLunch")}catch(e){go.disabled=close.disabled=false;res.textContent=e.auth?"":e.message;if(e.auth)ov.remove();return}
+    const i=places.indexOf(j.place),jitter=(Math.random()-.5)*seg*.6;
+    // land the pointer on the server's pick (if the list changed meanwhile, just spin and show the name)
+    rot=Math.ceil(rot/360)*360+360*6-(i>=0?i*seg+seg/2:Math.random()*360)+(i>=0?jitter:0);
+    svg.style.transition=`transform ${secs}s cubic-bezier(.12,.7,.1,1)`;svg.style.transform=`rotate(${rot}deg)`;
+    chime("out");
+    setTimeout(()=>{res.textContent=t("lunch.won",{p:j.place});confetti(null);chime("in");
+      go.disabled=close.disabled=false;go.textContent=t("lunch.again");update(j)},secs*1000+150);
+  };
+}
+
+/* ---------- badges (from your own history; new ones get a little party) ---------- */
+const BADGES=[["owl","🦉",1],["perfect","✅",1],["rush","🚗",3],["breakfast","🍳",5],["oracle","🔮",1]]; // key, emoji, needed
+function onTimeOn(id,x){return exOf(id,x.date).includes("perm")||toMin(x.in)<=lateAfter()}
+// Weeks (Sun–Sat) in which every office day you were expected in, you came on time and checked out
+function perfectWeeks(id){
+  const today=S.data.today,since=st().since,mine=S.data.att.filter(a=>a.memberId===id&&a.in).map(a=>a.date).sort();
+  const start=since||mine[0];if(!start)return 0;
+  const d=parseD(start);d.setDate(d.getDate()-d.getDay());let n=0;
+  for(let w=0;w<160;w++){
+    const days=[];for(let i=0;i<7;i++){const x=new Date(d);x.setDate(d.getDate()+i);days.push(ymd(x))}
+    if(days[0]>today)break;
+    const need=days.filter(ds=>isOfficeDay(ds)&&!(since&&ds<since)&&!exOf(id,ds).some(k=>EXCUSED.includes(k)));
+    if(need.length&&need.every(ds=>{const x=rec(id,ds);return ds<=today&&x&&x.in&&x.out&&onTimeOn(id,x)}))n++;
+    d.setDate(d.getDate()+7);
+  }
+  return n;
+}
+function badgeCounts(){
+  const d=S.data,id=d.me.id,mine=d.att.filter(a=>a.memberId===id&&a.in);
+  return {owl:mine.filter(a=>a.out&&a.out>="19:00").length,perfect:perfectWeeks(id),
+    rush:mine.filter(a=>a.mood==="traffic"&&onTimeOn(id,a)).length,breakfast:d.breakfasts||0,oracle:(d.guess&&d.guess.wins)||0};
+}
+function renderBadges(){
+  const c=badgeCounts();
+  $("badges").replaceChildren(...BADGES.map(([k,e,need])=>{
+    const n=c[k]||0,got=n>=need,b=el("div","badge"+(got?"":" locked"));
+    b.append(el("div","be",e),el("b",null,t("badge."+k)),el("div","bd",t("badge."+k+".d")),el("div","bc",got?t("badge.times",{n}):Math.min(n,need)+"/"+need));
+    return b}));
+}
+function checkBadges(){
+  const id=S.data.me.id,c=badgeCounts(),got=BADGES.filter(b=>(c[b[0]]||0)>=b[2]).map(b=>b[0]),o=lsGet(),prev=o.badges;
+  if(prev&&prev.id===id){
+    const fresh=got.filter(k=>!prev.got.includes(k));
+    if(fresh.length){const txt=t("badge.new",{b:fresh.map(k=>BADGES.find(b=>b[0]===k)[1]+" "+t("badge."+k)).join(t("and"))});
+      setTimeout(()=>{if(!$("v-today").hidden){Mascot.act("happy",txt,3200);confetti(Mascot.el())}else toast(txt);chime("in");sysNotify(txt,"badge")},900)}
+  }
+  if(!prev||prev.id!==id||got.join()!==prev.got.join()){o.badges={id,got};lsSet(o)} // first time: remember quietly
+}
+
 /* ---------- tech question of the day ---------- */
 function linkLabel(u){
   try{const x=new URL(u),seg=decodeURIComponent(x.pathname.replace(/\/+$/,"").split("/").pop()||"").replace(/\.html?$/,"").replace(/[_-]+/g," ");
@@ -1294,7 +1529,7 @@ function stepDay(k){
 }
 $("dPrev").onclick=()=>stepDay(-1);
 $("dNext").onclick=()=>stepDay(1);
-setInterval(()=>{if(S.data&&!$("v-today").hidden){tick();$("hero").dataset.sky=sky()}},15000);
+setInterval(()=>{if(!S.data)return;paintShift();if(!$("v-today").hidden){tick();$("hero").dataset.sky=sky()}},15000);
 
 /* ---------- my history ---------- */
 function shiftMonth(k){const d=parseD(S.month+"-01");d.setMonth(d.getMonth()+k);S.month=ym(d);render()}
@@ -1312,7 +1547,7 @@ function renderHistory(){
   if(!isLead()){const q=quest(S.month);tl.push([t("tile.quest"),q.ok?"✓":"✗",t("tile.questSub",{a:q.came,b:q.came+q.absent,c:q.qr,d:q.qn})])}
   $("hTiles").innerHTML=tilesHTML(tl);
   $("wrapLbl").textContent=t("wrap.lbl",{m:monthName(S.month)});
-  paintBday();paintAuto();
+  paintBday();paintAuto();paintNotif();renderBadges();
   const cur=(S.data.members.find(p=>p.id===me.id)||{}).avatar||"";
   $("avGrid").replaceChildren(...AVATARS.map(a=>{
     const b=el("button",a===cur?"on":"",a);b.type="button";b.setAttribute("aria-pressed",a===cur);b.setAttribute("aria-label",a);
@@ -1327,7 +1562,7 @@ function renderHistory(){
   for(const c of rows){
     const tr=el("tr"),a=toMin(c.x&&c.x.in),b=toMin(c.x&&c.x.out);
     tr.append(el("td",null,dayName(c.date)),el("td",null,(c.x&&c.x.in)||"—"),el("td",null,(c.x&&c.x.out)||"—"),
-      el("td",null,a!=null&&b!=null?fmt(b-a):"—"),el("td",c.k==="late"||c.k==="absent"?"warn":null,kName(c.k)||""));
+      el("td",null,a!=null&&b!=null?fmt(b-a):"—"),el("td",c.k==="late"||c.k==="absent"?"warn":null,!c.work&&a!=null?t("k.bonus"):kName(c.k)||""));
     const td=el("td"),eb=el("button","sm",t("edit"));
     eb.onclick=()=>{$("hD").value=c.date;hPrefill();$("hForm").scrollIntoView({behavior:"smooth",block:"center"})};
     td.append(eb);tr.append(td);tb.append(tr);
@@ -1338,7 +1573,7 @@ function renderHistory(){
 }
 function exRange(x){return x.to&&x.to!==x.from?dayName(x.from)+(LANG==="ar"?" ← ":" → ")+dayName(x.to):dayName(x.from)}
 function renderMyEx(){
-  fill($("myExT"),[["leave",typeName("leave")],["perm",t("permSelf")],["sick",typeName("sick")],["remote",typeName("remote")],["office",typeName("office")]]);
+  fill($("myExT"),[["leave",typeName("leave")],["perm",t("permSelf")],["sick",typeName("sick")],["remote",typeName("remote")],["office",typeName("office")],["extra","📅 "+typeName("extra")]]);
   siteSelect($("myExT"),$("myExSiteL"),$("myExSite"));
   if(!$("myExF").value)$("myExF").value=S.data.today;
   const me=S.data.me.id,first=S.month+"-01",last=S.month+"-31",today=S.data.today;
@@ -1383,6 +1618,7 @@ async function openWrapped(month){
     tm.quizAsked&&{bg:"#2a64b0",e:"🧠",big:`${me.quizRight}/${me.quizNeeded}`,t:t("w.quiz.t"),s:tm.quizAnswers?t("w.quiz.s",{p:Math.round(tm.quizRight/tm.quizAnswers*100)}):""},
     {bg:"#1d7f47",e:"🎉",big:tm.fullHouseDays,t:tn("w.full.t",tm.fullHouseDays),s:t("w.full.s",{n:tm.goHomeDays})},
     tm.birthdays.length&&{bg:"#c94a64",e:"🎂",t:t("w.bday.t"),s:tm.birthdays.join(" · ")},
+    tm.guessDays&&{bg:"#5b3fa0",e:"🔮",big:me.guessWins||0,t:tn("w.guess.t",me.guessWins||0),s:tm.oracles&&tm.oracles.length?t("w.guess.s",{n:tm.oracles.join(t("and")),k:tm.oracleWins}):""},
     !isLead()&&{bg:"#6b4423",e:"☕",t:me.champion?t(rep.done?"w.coffee.champ":"w.coffee.track"):t("w.coffee.t"),party:me.champion&&rep.done,
       s:me.champion?(rep.done?(me.given?t("w.coffee.enjoy"):tm.coffeeGiven?t("w.coffee.lost"):tm.champions>1?t("w.coffee.wheel",{c:tm.champions,n:lead?firstName(lead.name):t("w.coffee.yourLead")}):t("w.coffee.ask",{n:lead?firstName(lead.name):t("w.coffee.yourLead")})):t("w.coffee.keep")):(me.missed?t("w.coffee.missed",{n:me.missed}):me.noOut?tn("w.coffee.noOut",me.noOut):t("w.coffee.howto"))},
     isLead()&&tm.champions&&{bg:"#6b4423",e:"☕",big:tm.champions,t:tn("w.champs.t",tm.champions),s:t("w.champs.s")},
@@ -1439,21 +1675,27 @@ function renderCoffee(){
 }
 
 /* ---------- the coffee wheel (several champions, one coffee) ---------- */
-function spinWheel(champs,month){
-  const n=champs.length,seg=360/n,reduce=matchMedia("(prefers-reduced-motion: reduce)").matches,secs=reduce?1:5;
-  const cols=["#0e93a0","#e08a00","#d9534f","#7c5cd6","#14966b","#2f74d0","#c94a8c","#6f9a1d"];
+// A wheel with one slice per label (shared by the coffee wheel and lunch roulette)
+function wheelSVG(labels,hubEmoji){
+  const n=labels.length,seg=360/n,cols=["#0e93a0","#e08a00","#d9534f","#7c5cd6","#14966b","#2f74d0","#c94a8c","#6f9a1d"];
   const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","-100 -100 200 200");svg.classList.add("wheel");
   const at=a=>[Math.sin(a*Math.PI/180)*96,-Math.cos(a*Math.PI/180)*96];
-  champs.forEach((p,i)=>{
+  labels.forEach((label,i)=>{
     const a0=i*seg,[x0,y0]=at(a0),[x1,y1]=at(a0+seg),path=document.createElementNS(ns,"path");
-    path.setAttribute("d",`M0 0L${x0} ${y0}A96 96 0 ${seg>180?1:0} 1 ${x1} ${y1}Z`);path.setAttribute("fill",cols[i%cols.length]);
+    // two-colour wheels with an odd count would put the same colour side by side at the seam
+    path.setAttribute("d",`M0 0L${x0} ${y0}A96 96 0 ${seg>180?1:0} 1 ${x1} ${y1}Z`);path.setAttribute("fill",cols[(i===n-1&&n>cols.length&&n%cols.length===1)?3:i%cols.length]);
     path.setAttribute("stroke","#fff");path.setAttribute("stroke-width","1.5");svg.append(path);
     const tx=document.createElementNS(ns,"text");tx.setAttribute("transform",`rotate(${a0+seg/2-90}) translate(58 4)`);
-    tx.setAttribute("text-anchor","middle");tx.setAttribute("fill","#fff");tx.setAttribute("font-size",n>6?"9":"12");tx.setAttribute("font-weight","700");
-    tx.textContent=firstName(p.name).slice(0,11);svg.append(tx);
+    tx.setAttribute("text-anchor","middle");tx.setAttribute("fill","#fff");tx.setAttribute("font-size",n>10?"8":n>6?"9":"12");tx.setAttribute("font-weight","700");
+    tx.textContent=label;svg.append(tx);
   });
   const hub=document.createElementNS(ns,"circle");hub.setAttribute("r","14");hub.setAttribute("fill","#fff");svg.append(hub);
-  const cup=document.createElementNS(ns,"text");cup.setAttribute("text-anchor","middle");cup.setAttribute("y","5");cup.setAttribute("font-size","14");cup.textContent="☕";svg.append(cup);
+  const cup=document.createElementNS(ns,"text");cup.setAttribute("text-anchor","middle");cup.setAttribute("y","5");cup.setAttribute("font-size","14");cup.textContent=hubEmoji;svg.append(cup);
+  return svg;
+}
+function spinWheel(champs,month){
+  const n=champs.length,seg=360/n,reduce=matchMedia("(prefers-reduced-motion: reduce)").matches,secs=reduce?1:5;
+  const svg=wheelSVG(champs.map(p=>firstName(p.name).slice(0,11)),"☕");
   const ov=el("div","wheelWrap"),box=el("div","panel wheelBox"),stage=el("div","wheelStage"),res=el("div","wheelRes",t("spin.ready",{n}));
   ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-label",t("spin.title"));res.setAttribute("aria-live","polite");
   stage.append(el("div","wheelPtr","▼"),svg);
