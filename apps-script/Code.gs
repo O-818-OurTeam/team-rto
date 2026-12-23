@@ -41,12 +41,15 @@ const TABLES = {
   Answers: ["date", "memberId", "choice", "correct"],
   Gifts: ["month", "memberId", "givenBy", "givenAt"],
   Rsvp: ["date", "memberId", "kind"], // who joins breakfast / coffee on the roof
-  Guesses: ["date", "memberId", "guess"] // crowd guess: how many people come in on that office day
+  Guesses: ["date", "memberId", "guess"], // crowd guess: how many people come in on that office day
+  Votes: ["date", "memberId", "place"] // breakfast poll: one vote per person per breakfast day
 };
 const RSVP_KINDS = ["breakfast", "coffee"];
-// Lunch roulette: one shared list of places for the whole team (anyone can edit it), kept in Settings.
-const DEFAULT_LUNCH = ["Koshary 🍝", "Shawarma 🌯", "Pizza 🍕", "Burgers 🍔", "Feteer 🥞", "Grilled chicken 🍗", "Foul & ta'meya 🧆", "Sushi 🍣"];
-const LUNCH_MAX = 16, LUNCH_NAME_MAX = 30;
+// Breakfast poll: one shared list of places for the whole team (anyone can edit it), kept in Settings.
+const DEFAULT_PLACES = ["Soury", "Yashmak", "Beano's", "Qedra", "Tabali", "Taei El Domiaty", "Shabrawy", "Primo's Pizza"];
+// Quiz options are shown in a shuffled order (fixed per day) from this date on; earlier answers keep their letters.
+const SHUFFLE_FROM = "2026-12-24";
+const PLACES_MAX = 16, PLACE_NAME_MAX = 30;
 
 /* ---------------- entry points ---------------- */
 
@@ -240,7 +243,11 @@ const ACTIONS = {
       upsertAtt_(me.id, date, { in: time }, me);
     } else if (req.kind === "out") {
       if (!cur || !cur.in) throw err_("checkInFirst");
-      upsertAtt_(me.id, date, { out: time }, me);
+      upsertAtt_(me.id, date, { out: time }, me); // checking out again just moves the check-out: first in, last out
+    } else if (req.kind === "back") {
+      // Back from a meeting outside: the first check-in stays, the check-out is cleared until you leave again
+      if (!cur || !cur.in) throw err_("checkInFirst");
+      if (cur.out) upsertAtt_(me.id, date, { out: "" }, me);
     } else {
       throw err_("unknownAction");
     }
@@ -324,7 +331,7 @@ const ACTIONS = {
     const choice = String(req.choice || "").toLowerCase();
     if (!/^[abcd]$/.test(choice)) throw err_("pickAnswer");
     if (readAll_("Answers").some(function (a) { return a.date === today && a.memberId === me.id; })) throw err_("answered");
-    const correct = choice === questionFor_(today, qs, s.quizDays).answer;
+    const correct = choice === quizView_(questionFor_(today, qs, s.quizDays), today).answer;
     append_("Answers", { date: today, memberId: me.id, choice: choice, correct: correct ? "yes" : "no" });
     return Object.assign(state_(me, req.day), { correct: correct });
   },
@@ -361,31 +368,33 @@ const ACTIONS = {
     return state_(me, req.day);
   },
 
-  // Add or remove a place on the team's lunch wheel.
-  lunchPlace: function (req) {
+  // Add or remove a place in the breakfast poll.
+  place: function (req) {
     const me = auth_(req);
     const name = String(req.name || "").trim().replace(/\s+/g, " ");
-    if (!name) throw err_("lunchName");
-    let list = lunchPlaces_();
+    if (!name) throw err_("placeName");
+    let list = places_();
     if (req.remove) {
       list = list.filter(function (p) { return p !== name; });
     } else {
-      if (name.length > LUNCH_NAME_MAX) throw err_("lunchLong", LUNCH_NAME_MAX);
-      if (list.some(function (p) { return p.toLowerCase() === name.toLowerCase(); })) throw err_("lunchDup");
-      if (list.length >= LUNCH_MAX) throw err_("lunchFull", LUNCH_MAX);
+      if (name.length > PLACE_NAME_MAX) throw err_("placeLong", PLACE_NAME_MAX);
+      if (list.some(function (p) { return p.toLowerCase() === name.toLowerCase(); })) throw err_("placeDup");
+      if (list.length >= PLACES_MAX) throw err_("placeFull", PLACES_MAX);
       list.push(name);
     }
-    setSetting_("lunchPlaces", JSON.stringify(list));
+    setSetting_("breakfastPlaces", JSON.stringify(list));
     return state_(me, req.day);
   },
 
-  // The server spins, so everyone sees the same answer. Spinning again replaces today's pick.
-  spinLunch: function (req) {
-    const me = auth_(req), list = lunchPlaces_();
-    if (list.length < 2) throw err_("lunchFew");
-    const place = list[Math.floor(Math.random() * list.length)];
-    setSetting_("lunchPick", JSON.stringify({ date: today_(), place: place, by: me.id, at: now_() }));
-    return Object.assign(state_(me, req.day), { place: place });
+  // Breakfast poll: one vote per person for the next breakfast day. Voting for the same place again takes the vote back.
+  vote: function (req) {
+    const me = auth_(req), date = socialDate_(), place = String(req.place || "");
+    if (places_().indexOf(place) < 0) throw err_("pollGone");
+    const cur = readAll_("Votes").filter(function (v) { return v.date === date && v.memberId === me.id; })[0];
+    if (cur && cur.place === place) deleteWhere_("Votes", function (v) { return v.date === date && v.memberId === me.id; });
+    else if (cur) { cur.place = place; save_("Votes", cur); }
+    else append_("Votes", { date: date, memberId: me.id, place: place });
+    return state_(me, req.day);
   },
 
   /* ----- lead only ----- */
@@ -587,7 +596,7 @@ function state_(me, day) {
     quizOn: qs.length > 0 && settings_().quizDays.length > 0,
     social: social_(),
     guess: guessInfo_(me, members, attRaw, exRaw, today),
-    lunch: lunch_(today),
+    poll: poll_(members),
     breakfasts: readAll_("Rsvp").filter(function (r) { return r.memberId === me.id && r.kind === "breakfast" && r.date <= today; }).length,
     answers: answers,
     gifts: gifts,
@@ -675,27 +684,32 @@ function guessInfo_(me, members, att, exAll, today) {
   };
 }
 
-/* ---------------- lunch roulette ---------------- */
+/* ---------------- breakfast poll ---------------- */
 
 function setting_(key) {
   const r = readAll_("Settings").filter(function (x) { return x.key === key; })[0];
   return r ? r.value : null;
 }
 
-function lunchPlaces_() {
-  const v = setting_("lunchPlaces");
-  if (v == null || v === "") return DEFAULT_LUNCH.slice();
+function places_() {
+  const v = setting_("breakfastPlaces");
+  if (v == null || v === "") return DEFAULT_PLACES.slice();
   try {
     const list = JSON.parse(v);
     if (Array.isArray(list)) return list.map(function (p) { return String(p); }).filter(function (p) { return p; });
   } catch (e) { /* edited by hand: fall back */ }
-  return DEFAULT_LUNCH.slice();
+  return DEFAULT_PLACES.slice();
 }
 
-function lunch_(today) {
-  let pick = null;
-  try { pick = JSON.parse(setting_("lunchPick") || "null"); } catch (e) { pick = null; }
-  return { places: lunchPlaces_(), pick: pick && pick.date === today ? pick : null };
+// The poll for the next breakfast day (same day as the breakfast sign-ups): who voted for which place.
+// Votes for a place that was removed from the list, or by people no longer on the team, don't count.
+function poll_(members) {
+  const date = socialDate_(), ids = {};
+  members.forEach(function (m) { ids[m.id] = true; });
+  const votes = readAll_("Votes").filter(function (v) { return v.date === date && ids[v.memberId]; });
+  return { date: date, places: places_().map(function (p) {
+    return { name: p, ids: votes.filter(function (v) { return v.place === p; }).map(function (v) { return v.memberId; }) };
+  }) };
 }
 
 /* ---------------- quiz, full houses, monthly report ---------------- */
@@ -715,6 +729,23 @@ function questionFor_(date, qs, quizDays) {
   return qs[((idx % qs.length) + qs.length) % qs.length];
 }
 
+// The options in the order shown on a day, and the letter of the right one. From SHUFFLE_FROM the order is
+// shuffled with a seed made from the date and the question, so it's the same for everyone all day.
+function quizView_(q, date) {
+  if (date < SHUFFLE_FROM) return { options: [q.a, q.b, q.c, q.d], answer: q.answer };
+  const opts = ["a", "b", "c", "d"].filter(function (k) { return q[k]; });
+  let h = 2166136261;
+  const seed = date + "|" + q.question;
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  for (let i = opts.length - 1; i > 0; i--) {
+    h = (Math.imul(h, 1103515245) + 12345) >>> 0;
+    const j = (h >>> 16) % (i + 1), tmp = opts[i];
+    opts[i] = opts[j]; opts[j] = tmp;
+  }
+  const at = opts.indexOf(q.answer);
+  return { options: opts.map(function (k) { return q[k]; }), answer: at >= 0 ? "abcd".charAt(at) : "" };
+}
+
 function quizInfo_(me, today, qs) {
   if (!qs.length) return null;
   const s = settings_();
@@ -724,13 +755,13 @@ function quizInfo_(me, today, qs) {
     do { d.setUTCDate(d.getUTCDate() + 1); } while (s.quizDays.indexOf(d.getUTCDay()) < 0);
     return { open: false, next: d.toISOString().slice(0, 10) };
   }
-  const q = questionFor_(today, qs, s.quizDays);
+  const q = questionFor_(today, qs, s.quizDays), view = quizView_(q, today);
   const todays = readAll_("Answers").filter(function (a) { return a.date === today; });
   const mine = todays.filter(function (a) { return a.memberId === me.id; })[0];
-  const out = { open: true, date: today, topic: q.topic, question: q.question, options: [q.a, q.b, q.c, q.d], intro: q.intro,
+  const out = { open: true, date: today, topic: q.topic, question: q.question, options: view.options, intro: q.intro,
     answered: todays.length, right: todays.filter(function (a) { return a.correct === "yes"; }).length };
   // The answer is only revealed after you answer (the lead sees it right away to run the discussion).
-  if (mine || me.role === "lead") Object.assign(out, { my: mine ? mine.choice : "", answer: q.answer, explain: q.explain, discuss: q.discuss,
+  if (mine || me.role === "lead") Object.assign(out, { my: mine ? mine.choice : "", answer: view.answer, explain: q.explain, discuss: q.discuss,
     links: String(q.link || "").split(/\s+/).filter(function (u) { return /^https?:\/\//.test(u); }) });
   return out;
 }

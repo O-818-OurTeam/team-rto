@@ -33,7 +33,7 @@ Open http://localhost:8080. The server also prints a `http://192.168.x.x:8080` a
 5. Click **+ → Script** again, name it `Questions`, and paste `apps-script/Questions.gs`. That's the weekly tech-question bank **with answers**, so it's git-ignored too. After setup, the questions live in the Sheet's **Questions** tab, where you can edit, reorder or add them. One is used per week, in row order.
 6. Save. In the toolbar, pick the function **`setup`** and click **Run**.
    - Google asks for permission. Choose your account, then **Advanced → Go to … (unsafe)** → **Allow**. This warning appears because it is your own unpublished script.
-   - The execution log should say `Members added: 12 … Questions added: 42`. The Sheet now has the tabs Members, Attendance, Exceptions, Sessions, Settings, Fives, Questions, Answers, Gifts, Rsvp and Guesses.
+   - The execution log should say `Members added: 12 … Questions added: 42`. The Sheet now has the tabs Members, Attendance, Exceptions, Sessions, Settings, Fives, Questions, Answers, Gifts, Rsvp, Guesses and Votes.
 7. **Deploy → New deployment →** gear icon **→ Web app**:
    - Execute as: **Me**
    - Who has access: **Anyone**

@@ -149,7 +149,14 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
 .stepper{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}
 .stepper .num{font:700 30px/1 var(--mono);min-width:2.2ch;text-align:center;direction:ltr}
 .stepper button.round{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:22px;line-height:1}
-.lunchPick{font-size:18px;font-weight:700;margin:2px 0;overflow-wrap:anywhere}
+.pollLead{font-weight:700;margin:6px 0 4px;overflow-wrap:anywhere}
+.pollOpt{position:relative;display:flex;align-items:center;gap:10px;width:100%;margin:6px 0;padding:10px 12px;min-height:48px;text-align:start;overflow:hidden;border-radius:10px}
+.pollOpt .pbar{position:absolute;inset-block:0;inset-inline-start:0;width:0;background:color-mix(in srgb,var(--accent) 22%,transparent);transition:width .4s;pointer-events:none}
+.pollOpt .pn,.pollOpt .pc{position:relative}
+.pollOpt .pn{flex:1;min-width:0;overflow-wrap:anywhere}
+.pollOpt .pw{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--muted)}
+.pollOpt .pc{font:700 15px var(--mono)}
+.pollOpt.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .places{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .place{display:inline-flex;align-items:center;gap:2px;max-width:100%;border:1px solid var(--line);border-radius:999px;padding-block:2px;padding-inline:10px 2px;font-size:13px;background:var(--bg)}
 .place span{overflow-wrap:anywhere}
@@ -311,7 +318,7 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
 }
 @media (min-width:960px){
   #v-today{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px}
-  #v-today>.mecard,#v-today>#socialPanel,#v-today>#guessPanel,#v-today>#lunchPanel,#v-today>#quizPanel{grid-column:1}
+  #v-today>.mecard,#v-today>#socialPanel,#v-today>#guessPanel,#v-today>#pollPanel,#v-today>#quizPanel{grid-column:1}
   #v-today>.boardPanel{grid-column:2;grid-row:1 / span 5;position:sticky;top:16px}
   #v-history{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px}
   #v-history>.span2{grid-column:1 / -1}
@@ -399,6 +406,8 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
         <div class="muted small" id="shiftJoke"></div>
       </div>
       <button class="pri big" id="punch"></button>
+      <button type="button" class="link small" id="outAgain" data-i="outAgain" hidden></button>
+      <div class="geoNote small" id="filoHint" data-i="filo.hint" hidden></div>
       <div class="geoNote small" id="geoNote" hidden><span id="geoTxt"></span> <button type="button" class="link" id="geoRetry" data-i="geo.retry" hidden></button><button type="button" class="link" id="geoOther" hidden></button></div>
       <div class="geoNote ok small" id="autoNote" hidden><span id="autoTxt"></span> <button type="button" class="link" id="autoUndo" data-i="auto.undo"></button></div>
       <div id="moodBox" hidden>
@@ -417,7 +426,7 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
     </div>
     <div class="panel" id="socialPanel" hidden></div>
     <div class="panel" id="guessPanel" hidden></div>
-    <div class="panel" id="lunchPanel" hidden></div>
+    <div class="panel" id="pollPanel" hidden></div>
     <div class="panel quiz" id="quizPanel" hidden></div>
     <div class="panel boardPanel">
       <div class="row between" style="margin-bottom:4px">
@@ -1193,8 +1202,11 @@ function paintPunch(){
   $("myDot").className="dot "+(x.in&&!x.out?"in":s.dot);
   if(!x.in){$("myStatus").textContent=t("status.notIn");btn.textContent=t("checkIn");btn.className="pri big";kind="in"}
   else if(!x.out){$("myStatus").textContent=t("status.inAt",{t:x.in});btn.textContent=t("checkOut");btn.className="pri big";kind="out"}
-  else{$("myStatus").textContent=t("status.done",{a:x.in,b:x.out,h:fmt(toMin(x.out)-toMin(x.in))});btn.textContent=t("updateOut");btn.className="big";kind="out"}
+  else{$("myStatus").textContent=t("status.done",{a:x.in,b:x.out,h:fmt(toMin(x.out)-toMin(x.in))});btn.textContent=t("imBack");btn.className="big";kind="back"}
   btn.disabled=false;
+  // First in, last out: popping out needs no tap; after a check-out, "I'm back" clears it and "leaving again" moves it
+  $("outAgain").hidden=kind!=="back";$("filoHint").hidden=kind!=="out";
+  $("outAgain").onclick=()=>{if(Date.now()-S.punchAt<1500)return;punchNow("out",false,false)};
   const gate=kind==="in"&&geoRule();
   if(gate)geoGate(btn);else{geoStop();$("geoNote").hidden=true}
   const an=!!(S.auto&&S.auto.date===today&&x.in&&!x.out);$("autoNote").hidden=!an;
@@ -1236,15 +1248,16 @@ function punchNow(kind,gate,auto){
   S.punchAt=Date.now();const now=hm(new Date());
   S.auto=auto?{date:today}:null;
   const p=optimistic(dd=>{const r=dd.att.find(a=>a.memberId===me.id&&a.date===today);
-    if(kind==="in"){if(r)r.in=now;else dd.att.push({date:today,memberId:me.id,in:now,out:"",mood:""})}else if(r)r.out=now},"punch",gate&&G.pos?{kind,geo:{lat:G.pos.lat,lng:G.pos.lng,acc:G.pos.acc}}:{kind});
+    if(kind==="in"){if(r)r.in=now;else dd.att.push({date:today,memberId:me.id,in:now,out:"",mood:""})}else if(kind==="back"){if(r)r.out=""}else if(r)r.out=now},"punch",gate&&G.pos?{kind,geo:{lat:G.pos.lat,lng:G.pos.lng,acc:G.pos.acc}}:{kind});
   if(auto)S.autoP=p;
   if(kind==="in")geoStop();
   if(kind==="in"){
     const late=dayStatus(me.id,today).late;
     Mascot.act("happy",myBday?pick(lines("birthday")).replace("{n}",firstName(me.name)):pick(lines(!isOfficeDay(today)?"bonus":late?"late":"in")));
     confetti(Mascot.el());if(myBday)setTimeout(()=>confetti(Mascot.el()),600);chime("in");
-  }else{Mascot.act("wave",pick(lines("out")),2800);chime("out")}
-  if(!auto)toast(t(kind==="in"?"toast.in":"toast.out",{t:now}));
+  }else if(kind==="back"){Mascot.act("happy",pick(lines("back")),2200);chime("in")}
+  else{Mascot.act("wave",pick(lines("out")),2800);chime("out")}
+  if(!auto)toast(t(kind==="in"?"toast.in":kind==="back"?"toast.back":"toast.out",{t:now}));
 }
 // Undo the automatic check-in; it won't happen again today on this phone
 $("autoUndo").onclick=()=>{const d=S.data,today=d.today,id=d.me.id,o=lsGet();o.noAuto=today;lsSet(o);S.auto=null;$("autoNote").hidden=true;
@@ -1267,7 +1280,7 @@ function renderTodayRest(d,today,me,x,myBday,ssn,off){
 
   renderSocial();
   renderGuess();
-  renderLunch();
+  renderPoll();
   renderQuiz();
   checkBadges();
 
@@ -1371,57 +1384,45 @@ function renderGuess(){
   const foot=el("div","muted small",(g.mine!=null?t("guess.mine",{n:g.mine})+" ":"")+tn("guess.count",g.count));p.append(foot);
 }
 
-/* ---------- lunch roulette: a shared wheel of places, the server picks ---------- */
-function renderLunch(){
-  const lu=S.data.lunch,p=$("lunchPanel");
-  if(!lu){p.hidden=true;return}
-  p.hidden=false;p.replaceChildren(el("h2",null,t("lunch.title")));
-  const pk=lu.pick,places=lu.places||[];
-  if(pk){const by=S.data.members.find(m=>m.id===pk.by),r=el("div","lunchPick",t("lunch.today",{p:pk.place}));r.dir="auto";
-    p.append(r,el("div","muted small",t("lunch.by",{n:by?firstName(by.name):t("someone"),t:pk.at})))}
-  else p.append(el("div","muted small",t("lunch.none")));
-  const spin=el("button","pri",t(pk?"lunch.again":"lunch.spin"));spin.type="button";spin.style.marginTop="10px";
-  spin.disabled=places.length<2;spin.onclick=()=>lunchWheel(places);p.append(spin);
-  if(places.length<2)p.append(el("div","muted small",t("lunch.few")));
-  // edit the list (anyone on the team)
-  const det=el("details","edit");det.open=!!S.lunchOpen;det.ontoggle=()=>{S.lunchOpen=det.open};
-  det.append(el("summary",null,t("lunch.edit",{n:places.length})));
+/* ---------- breakfast poll: everyone votes for a place for the next breakfast day ---------- */
+function renderPoll(){
+  const po=S.data.poll,p=$("pollPanel");
+  if(!po){p.hidden=true;return}
+  p.hidden=false;p.replaceChildren(el("h2",null,t("poll.title")));
+  const me=S.data.me.id,places=po.places||[],byId=id=>S.data.members.find(m=>m.id===id);
+  const total=places.reduce((n,o)=>n+o.ids.length,0),top=Math.max(0,...places.map(o=>o.ids.length));
+  const leaders=top?places.filter(o=>o.ids.length===top).map(o=>o.name):[];
+  p.append(el("div","muted small",po.date===S.data.today?t("poll.qToday"):t("poll.q",{d:dayName(po.date,true)})));
+  const lead=el("div","pollLead",!total?t("poll.none"):leaders.length>1?t("poll.tie",{p:leaders.join(t("and")),n:top}):tn("poll.lead",top,{p:leaders[0]}));
+  lead.dir="auto";p.append(lead);
+  const list=el("div","pollList");
+  places.forEach(o=>{
+    const mine=o.ids.includes(me),b=el("button","pollOpt"+(mine?" on":""));b.type="button";b.setAttribute("aria-pressed",mine);
+    const bar=el("span","pbar");bar.style.width=(total?o.ids.length/total*100:0)+"%";
+    const nm=el("span","pn",(top&&o.ids.length===top?"👑 ":"")+o.name);nm.dir="auto";
+    const who=o.ids.map(id=>{const m=byId(id);return m?(m.avatar?m.avatar+" ":"")+firstName(m.name):""}).filter(Boolean);
+    if(who.length){const w=el("span","pw",who.join(LANG==="ar"?"، ":", "));w.dir="auto";nm.append(w)}
+    b.append(bar,nm,el("span","pc",String(o.ids.length)));
+    b.onclick=()=>{
+      optimistic(dd=>{for(const x of dd.poll.places){x.ids=x.ids.filter(id=>id!==me);if(x.name===o.name&&!mine)x.ids.push(me)}},"vote",{place:o.name});
+      if(!mine){Mascot.act("happy",t("poll.say",{p:o.name}),1500);chime("in")}};
+    list.append(b)});
+  p.append(list);
+  if(!places.length)p.append(el("div","muted small",t("poll.empty")));
+  // edit the list of places (anyone on the team)
+  const det=el("details","edit");det.open=!!S.pollOpen;det.ontoggle=()=>{S.pollOpen=det.open};
+  det.append(el("summary",null,t("poll.edit",{n:places.length})));
   const chips=el("div","places");
-  places.forEach(pl=>{const c=el("span","place"),s=el("span",null,pl),x=el("button",null,"✕");s.dir="auto";x.type="button";
-    x.setAttribute("aria-label",t("lunch.remove",{p:pl}));x.title=x.getAttribute("aria-label");
-    x.onclick=()=>{optimistic(dd=>{dd.lunch.places=dd.lunch.places.filter(z=>z!==pl)},"lunchPlace",{name:pl,remove:true});toast(t("lunch.removed",{p:pl}))};
-    c.append(s,x);chips.append(c)});
-  const f=el("form","addRow"),inp=el("input"),add=el("button","sm",t("lunch.add"));
-  inp.maxLength=30;inp.placeholder=t("lunch.ph");inp.setAttribute("aria-label",t("lunch.ph"));inp.dir="auto";inp.enterKeyHint="done";
+  places.forEach(o=>{const pl=o.name,c=el("span","place"),sp=el("span",null,pl),x=el("button",null,"✕");sp.dir="auto";x.type="button";
+    x.setAttribute("aria-label",t("poll.remove",{p:pl}));x.title=x.getAttribute("aria-label");
+    x.onclick=()=>{optimistic(dd=>{dd.poll.places=dd.poll.places.filter(z=>z.name!==pl)},"place",{name:pl,remove:true});toast(t("poll.removed",{p:pl}))};
+    c.append(sp,x);chips.append(c)});
+  const f=el("form","addRow"),inp=el("input"),add=el("button","sm",t("poll.add"));
+  inp.maxLength=30;inp.placeholder=t("poll.ph");inp.setAttribute("aria-label",t("poll.ph"));inp.dir="auto";inp.enterKeyHint="done";
   f.onsubmit=e=>{e.preventDefault();const v=inp.value.trim().replace(/\s+/g," ");if(!v)return;
-    if(places.some(z=>z.toLowerCase()===v.toLowerCase()))return toast(t("err.lunchDup"));
-    optimistic(dd=>{dd.lunch.places=dd.lunch.places.concat(v)},"lunchPlace",{name:v});toast(t("lunch.added",{p:v}))};
+    if(places.some(z=>z.name.toLowerCase()===v.toLowerCase()))return toast(t("err.placeDup"));
+    optimistic(dd=>{dd.poll.places=dd.poll.places.concat({name:v,ids:[]})},"place",{name:v});toast(t("poll.added",{p:v}))};
   f.append(inp,add);det.append(chips,f);p.append(det);
-}
-const shortLbl=(s,n)=>{const a=Array.from(String(s));return a.length>n?a.slice(0,n-1).join("")+"…":a.join("")}; // never cuts an emoji in half
-function lunchWheel(places){
-  const n=places.length,seg=360/n,secs=matchMedia("(prefers-reduced-motion: reduce)").matches?1:5;
-  const svg=wheelSVG(places.map(p=>shortLbl(p,12)),"🍽️");
-  const ov=el("div","wheelWrap"),box=el("div","panel wheelBox"),stage=el("div","wheelStage"),res=el("div","wheelRes",t("lunch.ready",{n}));
-  ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-label",t("lunch.title"));res.setAttribute("aria-live","polite");res.dir="auto";
-  stage.append(el("div","wheelPtr","▼"),svg);
-  const go=el("button","pri big",t("lunch.go")),close=el("button",null,t("spin.close"));go.type=close.type="button";
-  const acts=el("div","row");acts.style.justifyContent="center";acts.append(go,close);
-  box.append(el("h2",null,t("lunch.title")),stage,res,acts);ov.append(box);document.body.append(ov);go.focus();
-  let rot=0;
-  close.onclick=()=>ov.remove();
-  go.onclick=async()=>{
-    go.disabled=close.disabled=true;res.textContent="…";
-    let j;
-    try{j=await api("spinLunch")}catch(e){go.disabled=close.disabled=false;res.textContent=e.auth?"":e.message;if(e.auth)ov.remove();return}
-    const i=places.indexOf(j.place),jitter=(Math.random()-.5)*seg*.6;
-    // land the pointer on the server's pick (if the list changed meanwhile, just spin and show the name)
-    rot=Math.ceil(rot/360)*360+360*6-(i>=0?i*seg+seg/2:Math.random()*360)+(i>=0?jitter:0);
-    svg.style.transition=`transform ${secs}s cubic-bezier(.12,.7,.1,1)`;svg.style.transform=`rotate(${rot}deg)`;
-    chime("out");
-    setTimeout(()=>{res.textContent=t("lunch.won",{p:j.place});confetti(null);chime("in");
-      go.disabled=close.disabled=false;go.textContent=t("lunch.again");update(j)},secs*1000+150);
-  };
 }
 
 /* ---------- badges (from your own history; new ones get a little party) ---------- */
@@ -1675,7 +1676,7 @@ function renderCoffee(){
 }
 
 /* ---------- the coffee wheel (several champions, one coffee) ---------- */
-// A wheel with one slice per label (shared by the coffee wheel and lunch roulette)
+// A wheel with one slice per label (used by the coffee wheel)
 function wheelSVG(labels,hubEmoji){
   const n=labels.length,seg=360/n,cols=["#0e93a0","#e08a00","#d9534f","#7c5cd6","#14966b","#2f74d0","#c94a8c","#6f9a1d"];
   const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","-100 -100 200 200");svg.classList.add("wheel");
