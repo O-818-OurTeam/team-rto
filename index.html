@@ -60,6 +60,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,su
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .clock{font-family:var(--mono);font-size:clamp(40px,12vw,64px);font-weight:700;letter-spacing:-.02em;line-height:1;direction:ltr;text-align:start;unicode-bidi:isolate}
 :root[dir="rtl"] .clock{text-align:right}
+.clock{font-variant-numeric:tabular-nums}.clock.over{color:var(--ok)}.clockLbl{margin-bottom:4px;font-weight:600}
 button{font:inherit;font-weight:600;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;cursor:pointer;min-height:40px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button.pri{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 button.danger{background:var(--bad);color:#fff;border-color:var(--bad)}
@@ -393,7 +394,7 @@ details.learn p{margin:8px 0 2px;font-size:14px;line-height:1.55}
         <div class="bubble" id="bubble" aria-live="polite"></div>
         <button type="button" class="sound" id="soundBtn" aria-pressed="false">🔇</button>
       </div>
-      <div><div class="clock" id="now">--:--</div><div class="muted" id="todayLbl"></div></div>
+      <div><div class="muted small clockLbl" id="nowLbl" hidden></div><div class="clock" id="now">--:--</div><div class="muted" id="todayLbl"></div></div>
       <div class="banner fest" id="festNote" hidden></div>
       <div class="wishBox" id="wishBox" aria-live="polite" hidden></div>
       <div class="banner" id="offNote" hidden></div>
@@ -1154,7 +1155,22 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden){geoStop();
   if(S.data&&!$("v-today").hidden){paintPunch();if(Date.now()-(S.lastSync||0)>60000)sync()}});
 
 /* ---------- today ---------- */
-function tick(){$("now").textContent=hm(new Date())}
+// The big clock: the real time before check-in; while checked in, a live countdown to 8 hours
+// (then the bonus time counting up); after check-out, the hours worked. The real time then sits next to the date.
+function tick(){
+  const now=new Date(),d=S.data,x=(d&&rec(d.me.id,d.today))||{},a=toMin(x.in),c=$("now");
+  let txt=hm(now),lbl="",over=false;
+  if(a!=null){
+    if(x.out){txt=hmsTxt(Math.max(0,toMin(x.out)-a)*60,false);lbl=t("clk.worked")}
+    else{const left=SHIFT_MIN*60-Math.max(0,(now.getHours()*60+now.getMinutes()-a)*60+now.getSeconds());
+      if(left>0){txt=hmsTxt(left,true);lbl=t("clk.left")}else{txt="+"+hmsTxt(-left,true);lbl=t("clk.over");over=true}}
+  }
+  c.textContent=txt;c.classList.toggle("over",over);
+  const nl=$("nowLbl");nl.hidden=!lbl;nl.textContent=lbl;
+  if(d)$("todayLbl").textContent=dayName(d.today,true)+(lbl?" · 🕒 "+hm(now):"");
+}
+function hmsTxt(s,sec){s=Math.round(s);return Math.floor(s/3600)+":"+pad(Math.floor(s/60)%60)+(sec?":"+pad(s%60):"")}
+setInterval(()=>{if(S.data&&!document.hidden&&!$("v-today").hidden)tick()},1000);
 function dayStatus(id,date){
   const x=rec(id,date),ex=exOf(id,date),work=isOfficeDay(date)&&!ex.includes("holiday");
   if(x&&x.in){
@@ -1172,7 +1188,7 @@ function dayStatus(id,date){
 function renderToday(){
   const d=S.data,today=d.today,me=d.me,x=rec(me.id,today)||{};
   const meM=d.members.find(p=>p.id===me.id)||{},myBday=bdayOn(meM,today),ssn=season(today);
-  tick();$("todayLbl").textContent=dayName(today,true);
+  tick();
   $("hero").dataset.sky=sky();
   dress(Mascot.el(),today,myBday);
   const xtra=S.data.exceptions.filter(e=>e.type==="extra"&&e.memberId===me.id&&e.from<=today&&today<=(e.to||e.from)).pop();
@@ -1231,7 +1247,7 @@ function paintShift(){
   const run=$("shiftRun");run.style.insetInlineStart=p*100+"%";run.textContent=SHIFT_E[stage];
   let main,eta="";
   if(x.out)main=w>=SHIFT_MIN?t("shift.doneFull",{d:hmTxt(w)}):t("shift.doneShort",{d:hmTxt(w),s:hmTxt(SHIFT_MIN-w)});
-  else if(w<SHIFT_MIN){main=t("shift.left",{d:hmTxt(SHIFT_MIN-w)});eta=t("shift.eta",{t:fmt((a+SHIFT_MIN)%1440)})}
+  else if(w<SHIFT_MIN){main="🏁 "+t("shift.eta",{t:fmt((a+SHIFT_MIN)%1440)});eta=Math.floor(p*100)+"%"}
   else main=t("shift.over",{d:hmTxt(w-SHIFT_MIN)});
   $("shiftTxt").textContent=main;$("shiftEta").textContent=eta;
   const key=[d.today,stage,LANG,!!x.out].join("|"); // a new joke only when the stage changes
